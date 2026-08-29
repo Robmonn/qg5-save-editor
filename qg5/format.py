@@ -382,7 +382,7 @@ class Save:
         0 is the room's default entry point.  Setting the room id alone is NOT enough and strands
         the hero out of bounds - that is what TEST7 and TEST8 did in the real engine (2.26d).
 
-        The table is baked into the package by `gen_data.py`, so this needs no extracted corpus.
+        The table is baked into the package ahead of time, so this needs no extracted corpus.
         """
         pl = _names.placements(room_id)
         if not pl:

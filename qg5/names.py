@@ -1,14 +1,10 @@
 """The baked name tables: id <-> name for items, flags, containers, rooms and models.
 
-Every one of these tables originates in a file this repository does not track -- the four
-`.dat` symbol tables under `tools-and-docs/` are gitignored, as is the extracted corpus.  So
-`gen_data.py` reads them once on a machine that has them and writes `data/names.json`, which IS
-tracked and IS bundled into the standalone binary.  That is the whole reason this module exists
-rather than importing `validate/dat_tables.py` directly: the editor has to name an item on a
-machine that has never seen the game.
+These tables are generated ahead of time, from the game's own data files, and checked in as
+`data/names.json` -- so the editor can name an item on a machine that has never seen the game.
 
-`data/placements.json` is here for the same reason -- it is what lets `warp` put the hero on a
-real arrival point without the extracted `.rgd` files.
+`data/placements.json` is baked the same way: it is what lets `warp` put the hero on a real
+arrival point without needing the game's extracted room files at runtime.
 """
 import json, pkgutil
 
@@ -40,9 +36,9 @@ CHARS = {int(k): v for k, v in _names["chars"].items()}
 #: room id -> name.
 ROOMS = {int(k): v for k, v in _names["rooms"].items()}
 
-#: item id -> (largest stack seen, the save it was seen in).  Derived from the corpus, not
-#: asserted: these are the items the engine itself is known to store as one record with a count.
-STACKABLE = {int(k): tuple(v) for k, v in _names["stackable"].items()}
+#: item id -> largest stack amount seen.  Derived from real saves, not asserted: these are the
+#: items the engine itself is known to store as one record with a count.
+STACKABLE = {int(k): v for k, v in _names["stackable"].items()}
 
 #: the 29 spell sprite ids, in the order of the level array at blob + 0x1B4.
 SPELL_IDS = [i for i in sorted(ITEMS) if 101500 <= i <= 101528]

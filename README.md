@@ -82,11 +82,8 @@ qg5save                         # full help
 | `qg5/report.py` | `show`, and `show --json` |
 | `qg5/cli.py` | the commands and the hand-written short help |
 | `qg5/data/*.json` | **checked in**: names, and every room's arrival points |
-| `gen_data.py` | regenerates those tables from the extracted game corpus |
 | `build.py` | builds `dist/qg5save` |
 | `tests/` | the test suite |
 
-`qg5/data/*.json` is checked in precisely so the editor builds and runs without the game corpus.
-`gen_data.py` is the exception: it reads extracted game data and is only runnable inside the
-research repository this project was split out of. `tests/run_tests.py` re-runs it there and
-compares, so the baked copies cannot drift from their sources unnoticed.
+`qg5/data/*.json` is checked in precisely so the editor builds and runs without the game
+installed — the tables are baked ahead of time, elsewhere, and shipped as part of the checkout.

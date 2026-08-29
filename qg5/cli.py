@@ -423,7 +423,7 @@ def cmd_find(a):
             extra = ""
             if kind == "item":
                 got = names.STACKABLE.get(k)
-                extra = "   stacks (engine wrote x%d)" % got[0] if got else ""
+                extra = "   stacks (engine wrote x%d)" % got if got else ""
             print("  %-8s %s%s" % (k, v, extra))
         print()
     if not total:

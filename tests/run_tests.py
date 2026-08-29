@@ -114,7 +114,9 @@ def test_tables():
           101133 not in names.STACKABLE and 101116 in names.STACKABLE,
           "Health Potion out, Arrow in")
 
-    gen = os.path.join(PROJ, "gen_data.py")
+    gen = os.path.join(REPO, "validate", "gen_qg5save_data.py")
+    if not os.path.exists(gen):
+        return skip("tables: baked copies match a live regeneration", "no research repo checkout")
     r = subprocess.run([sys.executable, gen, "--check"], capture_output=True, text=True, cwd=REPO)
     if "objects.dat unavailable" in r.stderr or "No such file" in r.stderr:
         return skip("tables: baked copies match a live regeneration", "no corpus/.dat tables")

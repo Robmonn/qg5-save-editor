@@ -5,7 +5,7 @@ Uses the standard library's `zipapp`, so there is nothing to install -- which ma
 this repository has no build system, no virtualenv and no dependency file, and adding one for a
 savegame editor would be the tail wagging the dog.  What comes out is a single executable that
 runs on any machine with `python3` on its PATH: copy it anywhere, no checkout required, because
-the name and placement tables are bundled inside it (see `gen_data.py`).
+the name and placement tables are baked in ahead of time and bundled inside it.
 
 PyInstaller would produce a binary that needs no Python at all, at the cost of a ~10 MB unsigned
 executable that macOS quarantines and a build dependency this repo otherwise does not have.  Not
@@ -44,8 +44,7 @@ def is_stale(target=DIST):
 def build(target=DIST):
     for need in ("data/names.json", "data/placements.json"):
         if not os.path.exists(os.path.join(PKG, need)):
-            raise SystemExit("missing %s - run: python3 %s/gen_data.py"
-                             % (need, os.path.relpath(HERE)))
+            raise SystemExit("missing %s - this should be part of the checkout" % need)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         shutil.copytree(PKG, os.path.join(tmp, "qg5"),

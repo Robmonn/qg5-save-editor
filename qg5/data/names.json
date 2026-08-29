@@ -1,10 +1,4 @@
 {
- "_source": "tools-and-docs/*.dat",
- "_stackable_excludes": [
-  "TEST*",
-  "test*",
-  "burt*"
- ],
  "chars": {
   "10": "Hero",
   "100": "Dragon",
@@ -1156,25 +1150,10 @@
   "900": "Map"
  },
  "stackable": {
-  "101116": [
-   50,
-   "StartElsa.QG5"
-  ],
-  "101132": [
-   15,
-   "Hero.QG5"
-  ],
-  "101152": [
-   5,
-   "AGI1.QG5"
-  ],
-  "101162": [
-   250,
-   "Hero.QG5"
-  ],
-  "101191": [
-   600,
-   "save_clock_backwards_withdrew_400.QG5"
-  ]
+  "101116": 50,
+  "101132": 15,
+  "101152": 5,
+  "101162": 250,
+  "101191": 600
  }
 }
