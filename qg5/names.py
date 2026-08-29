@@ -4,7 +4,10 @@ These tables are generated ahead of time, from the game's own data files, and ch
 `data/names.json` -- so the editor can name an item on a machine that has never seen the game.
 
 `data/placements.json` is baked the same way: it is what lets `warp` put the hero on a real
-arrival point without needing the game's extracted room files at runtime.
+arrival point without needing the game's extracted room files at runtime. A room can define
+several arrival points -- one per exit that leads into it -- but only its default one (placement
+0, what the debug HUD confirms a fresh start actually lands on) is baked; `warp` never needs to
+put the hero anywhere else.
 """
 import json, pkgutil
 
@@ -49,15 +52,16 @@ ABILITY_IDS = [i for i in sorted(ITEMS) if 101600 <= i <= 101607]
 _placements = None
 
 
-def placements(room_id):
-    """-> [(x, y, z, angle, region), ...] for a room, or [] if it ships no RGD.
+def placement(room_id):
+    """-> (x, y, z, angle, region), a room's default arrival point, or None if it ships no RGD.
 
-    Rooms 704/706/707 are named but never shipped, so an empty list is a real answer.
+    Rooms 704/706/707 are named but never shipped, so None is a real answer.
     """
     global _placements
     if _placements is None:
         _placements = _load("placements.json")
-    return [tuple(r) for r in _placements.get(str(room_id), [])]
+    row = _placements.get(str(room_id))
+    return tuple(row) if row is not None else None
 
 
 def flag_bits(engine_state):

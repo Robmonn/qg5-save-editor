@@ -109,7 +109,7 @@ def test_tables():
           len(names.PLACES) == 16 and names.place(0) == "Inventory")
     check("tables: 29 spell ids in the 101500 band", len(names.SPELL_IDS) == 29)
     check("tables: placements cover the rooms that ship an RGD",
-          len(names.placements(355)) == 8 and names.placements(704) == [])
+          names.placement(355) is not None and names.placement(704) is None)
     check("tables: the stackable set excludes items only our own edits stack",
           101133 not in names.STACKABLE and 101116 in names.STACKABLE,
           "Health Potion out, Arrow in")
@@ -262,7 +262,7 @@ def test_warp(saves):
         check("warp: moves the room id", code == 0 and s.room == 355, err.strip())
         x, y, z = struct.unpack_from("<3f", s.hero, 80)
         region = struct.unpack_from("<I", s.hero, 72)[0]
-        pl = names.placements(355)[0]
+        pl = names.placement(355)
         check("warp: writes the room's own arrival vector, angle and region",
               abs(x - pl[0]) < 1e-4 and abs(y - pl[1]) < 1e-4 and region == pl[4])
         code, _o, err = run("warp", "testsave", "704", saves=tmp)

@@ -374,24 +374,22 @@ class Save:
         struct.pack_into("<f", self.hero, HERO_ORIENT, orient)
         struct.pack_into("<I", self.hero, HERO_REGION, region)
 
-    def warp(self, room_id, placement=0):
-        """Move the hero to another room, landing him on one of that room's own RGD placements.
+    def warp(self, room_id):
+        """Move the hero to another room, landing him on that room's own default RGD arrival point.
 
-        The placement array is what the engine itself arrives on when you walk through an exit
-        (2.14), so its vector/region/angle are known-good values for the destination.  Placement
-        0 is the room's default entry point.  Setting the room id alone is NOT enough and strands
-        the hero out of bounds - that is what TEST7 and TEST8 did in the real engine (2.26d).
+        A placement's vector/region/angle is a quad the engine itself arrives on when you walk
+        through an exit (2.14); placement 0 is the room's default entry point, and is the only one
+        this ever needs, since a save is never mid-walk through a specific door. Setting the room
+        id alone is NOT enough and strands the hero out of bounds - that is what TEST7 and TEST8
+        did in the real engine (2.26d).
 
         The table is baked into the package ahead of time, so this needs no extracted corpus.
         """
-        pl = _names.placements(room_id)
-        if not pl:
-            raise ValueError("room %d has no placements - it ships no RGD (rooms 704/706/707 "
+        pl = _names.placement(room_id)
+        if pl is None:
+            raise ValueError("room %d has no placement - it ships no RGD (rooms 704/706/707 "
                              "are named but never shipped)" % room_id)
-        if placement >= len(pl):
-            raise ValueError("room %d has %d placements (0-%d), not %d"
-                             % (room_id, len(pl), len(pl) - 1, placement))
-        x, y, z, angle, region = pl[placement]
+        x, y, z, angle, region = pl
         self.set_room(room_id)
         self.set_position(x, y, z, angle, region)
         return ((x, y, z), angle, region)

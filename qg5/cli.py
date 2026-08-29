@@ -383,16 +383,11 @@ def cmd_equip(a):
 def cmd_warp(a):
     s, path = open_save(a)
     room = resolve.lookup(a.room, names.ROOMS, "room", "qg5save find --rooms silmaria")
-    pl = names.placements(room)
-    if not pl:
-        raise ResolveError("room %d (%s) ships no RGD, so it has no arrival points and the hero\n"
+    if names.placement(room) is None:
+        raise ResolveError("room %d (%s) ships no RGD, so it has no arrival point and the hero\n"
                            "  cannot be safely placed there" % (room, names.room(room)))
-    if a.placement >= len(pl):
-        raise ResolveError("room %d has %d arrival points (0-%d)"
-                           % (room, len(pl), len(pl) - 1))
-    v, ang, reg = s.warp(room, a.placement)
-    lines = ["%s  ->  %s (room %d), arrival point %d of %d"
-             % (os.path.basename(path), names.room(room), room, a.placement, len(pl)),
+    v, ang, reg = s.warp(room)
+    lines = ["%s  ->  %s (room %d)" % (os.path.basename(path), names.room(room), room),
              "  at (%.2f, %.2f, %.2f) facing %.3f rad, region %d" % (v[0], v[1], v[2], ang, reg)]
     return commit(s, path, a, lines,
                   lambda chk: None if chk.room == room else "room id did not take")
@@ -495,9 +490,8 @@ def cmd_edit(a):
     if a.purse is not None:
         s.set_purse(a.purse); lines.append("  purse = %d" % a.purse)
     if a.warp:
-        room, _, pl = a.warp.partition(":")
-        rid = resolve.lookup(room, names.ROOMS, "room")
-        v, ang, reg = s.warp(rid, int(pl or 0))
+        rid = resolve.lookup(a.warp, names.ROOMS, "room")
+        v, ang, reg = s.warp(rid)
         lines.append("  warped to %s (room %d) at (%.2f, %.2f, %.2f)"
                      % (names.room(rid), rid, v[0], v[1], v[2]))
     if a.character:
@@ -585,8 +579,6 @@ def build_parser():
     p = sub.add_parser("warp", help="move the hero to another room")
     add_common(p)
     p.add_argument("room", metavar="ROOM", help="room name or id")
-    p.add_argument("--placement", type=int, default=0,
-                   help="which of the room's arrival points (default 0, its entry point)")
     p.set_defaults(fn=cmd_warp)
 
     p = sub.add_parser("find", help="look up a name")
@@ -622,7 +614,7 @@ def build_parser():
     p.add_argument("--equip", action="append", metavar="SLOT=ITEM")
     p.add_argument("--gold", type=int, help="bank balance")
     p.add_argument("--purse", type=int, help="coin in hand")
-    p.add_argument("--warp", metavar="ROOM[:PLACEMENT]")
+    p.add_argument("--warp", metavar="ROOM")
     p.add_argument("--character", metavar="NAME[:MODEL_ID]")
     p.set_defaults(fn=cmd_edit)
     return ap
