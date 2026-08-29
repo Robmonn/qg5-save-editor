@@ -3,23 +3,20 @@
 Edit a `.QG5` savegame by name, not by hex offset.
 
 ```sh
-python3 build.py                                # -> dist/qg5save
-dist/qg5save SAVE add "health potion" x100
-dist/qg5save SAVE set Strength=500 gold=5000
-dist/qg5save SAVE warp "Arena Grounds"
-dist/qg5save SAVE show
+python3 build.py                                  # -> dist/qg5save
+dist/qg5save mysave add "health potion" x100
+dist/qg5save mysave set Strength=500 gold=5000
+dist/qg5save mysave warp "Arena Grounds"
+dist/qg5save mysave show
 ```
+
+`mysave` is the savegame to edit — either a bare save name (resolved against your save folder, see
+[Finding the savegames](#finding-the-savegames)) or a path to a `.QG5` file directly.
 
 Items, story flags, rooms and containers are all named in plain English — `"health potion"`, not
-`101133` — and a name that does not resolve comes back with candidates rather than a traceback:
+`101133`. A name that doesn't resolve comes back with candidate suggestions instead of a traceback.
 
-```
-$ dist/qg5save SAVE add "helth potion" x100
-error: no item matches 'helth potion'
-  did you mean:  Health Potion (101133)   Mana Potion (101135)   Stealth Oil (101158)
-```
-
-Edits go in place, the previous version is kept as `SAVE.QG5.bak`, and `undo` restores it. The tool
+Edits go in place, the previous version is kept as a `.bak` file, and `undo` restores it. The tool
 re-reads what it wrote and reports what actually happened; it refuses to touch a save it cannot
 parse completely, because an incomplete parse would drop the bytes it did not model.
 
@@ -46,10 +43,10 @@ upward from the working directory and from the binary itself for a
 `Games/Quest for Glory 5/Saved Games` directory. Point it anywhere explicitly instead:
 
 ```sh
-dist/qg5save --saves ~/my-saves ls
-dist/qg5save SAVE show          # SAVE is a save name; a path also works
-dist/qg5save find potion        # when a name will not resolve
-dist/qg5save                    # the help
+dist/qg5save --saves ~/my-saves ls   # list the saves in a folder
+dist/qg5save mysave show             # show everything in a save
+dist/qg5save find potion             # look up an item/flag by partial name
+dist/qg5save                         # full help
 ```
 
 ## What's here
