@@ -20,12 +20,32 @@ Edits go in place, the previous version is kept as a `.bak` file, and `undo` res
 re-reads what it wrote and reports what actually happened; it refuses to touch a save it cannot
 parse completely, because an incomplete parse would drop the bytes it did not model.
 
-## Running it
+## Getting it
 
-`dist/qg5save` is a single self-contained executable — a stdlib `zipapp` with a
-`/usr/bin/env python3` shebang — so it needs no checkout, no virtualenv and no dependencies beyond
-Python 3. Copy it to any machine that has `python3` and it works. The name and placement tables are
-bundled inside it.
+Download `qg5save` from the [latest release](https://github.com/Robmonn/qg5-save-editor/releases/latest)
+— it's a single ~115 KB file, no installer. It needs only Python 3, which macOS and most Linux
+distros already have; on Windows, install it from [python.org](https://www.python.org/downloads/)
+or `winget install Python.Python.3` if you don't have it.
+
+**macOS / Linux**
+
+```sh
+chmod +x qg5save
+./qg5save mysave show
+```
+
+**Windows** (PowerShell or Command Prompt)
+
+Windows doesn't understand the `#!` shebang line the file starts with, so run it through Python
+explicitly instead of double-clicking it:
+
+```
+python qg5save mysave show
+```
+
+## Building from source
+
+`qg5save` is a stdlib `zipapp` — no dependencies beyond Python 3 to build it, either:
 
 ```sh
 python3 build.py            # -> dist/qg5save, a ~115 KB executable
@@ -36,17 +56,20 @@ python3 tests/run_tests.py  # 68 checks, a few seconds
 `dist/` is generated and gitignored, so it can go stale: rebuild (or use `--if-stale`) after
 changing any source file, otherwise you are running the previous build.
 
-### Finding the savegames
+## Finding the savegames
+
+The examples below use `qg5save` — substitute `./qg5save` on macOS/Linux, `python qg5save` on
+Windows, or `dist/qg5save` if you built it from source, as shown above.
 
 With no `--saves`, the tool looks for `$QFG5_SAVES`, then `$QFG5_DATA/Saved Games`, then searches
 upward from the working directory and from the binary itself for a
 `Games/Quest for Glory 5/Saved Games` directory. Point it anywhere explicitly instead:
 
 ```sh
-dist/qg5save --saves ~/my-saves ls   # list the saves in a folder
-dist/qg5save mysave show             # show everything in a save
-dist/qg5save find potion             # look up an item/flag by partial name
-dist/qg5save                         # full help
+qg5save --saves ~/my-saves ls   # list the saves in a folder
+qg5save mysave show             # show everything in a save
+qg5save find potion             # look up an item/flag by partial name
+qg5save                         # full help
 ```
 
 ## What's here
