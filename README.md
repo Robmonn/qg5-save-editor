@@ -3,11 +3,10 @@
 Edit a `.QG5` savegame by name, not by hex offset.
 
 ```sh
-python3 build.py                                  # -> dist/qg5save
-dist/qg5save mysave add "health potion" x100
-dist/qg5save mysave set Strength=500 gold=5000
-dist/qg5save mysave warp "Arena Grounds"
-dist/qg5save mysave show
+qg5save mysave add "health potion" x100
+qg5save mysave set Strength=500 gold=5000
+qg5save mysave warp "Arena Grounds"
+qg5save mysave show
 ```
 
 `mysave` is the savegame to edit — either a bare save name (resolved against your save folder, see
