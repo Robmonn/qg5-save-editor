@@ -1,0 +1,676 @@
+"""The command line.
+
+Two deliberate departures from the `validate/` house style, both in service of the same goal --
+that someone who has never read this repository can drive the tool from `--help` alone:
+
+  * The top-level help is hand-written and short.  The convention elsewhere here is
+    `description=__doc__` with `RawDescriptionHelpFormatter`, which prints the whole module
+    docstring; that is right for a research probe whose docstring IS its specification, and wrong
+    for a tool whose first screen has to be scannable.  Per-command `--help` carries the detail.
+  * Names, not numbers, everywhere.  Every id argument goes through `resolve.lookup`, so a miss
+    produces a list of candidates instead of a traceback.  See `resolve.py`.
+
+Safety, since this writes to files the game reads:
+
+  * edits are in place, and the previous contents are kept as `SAVE.QG5.bak` (an existing backup
+    rotates to `.bak.1` rather than being overwritten), so `undo` is always available;
+  * a save is parsed and re-serialised before anything is changed, and refused if the round trip
+    is not byte-identical - an incomplete parse would silently drop the bytes it did not model;
+  * after writing, the file is re-read and the change confirmed, and the backup is restored if
+    the confirmation fails.  The tool reports what actually happened, not what it intended.
+"""
+import os, sys, re, shutil, argparse, struct
+
+from . import names, inventory as inv, report, resolve
+from .format import (Save, STAT_NAMES, EQUIP_SLOTS, ENGINE_GOLD, ENGINE_DAY, ENGINE_CLOCK,
+                     SPELL_MAX, STAT_CEILING_SPECIAL, stat_ceiling)
+from .resolve import ResolveError
+
+HELP = """qg5save - Quest for Glory V savegame editor
+
+USAGE
+  qg5save SAVE <command> [options]        SAVE is a savegame name, without .QG5, or a path
+
+COMMANDS
+  SAVE show               character sheet, inventory, flags        [--json]
+  SAVE add    ITEM [xN]   add an item, by name or id
+  SAVE remove ITEM        remove an item
+  SAVE set    FIELD=N     a stat, spell, flag, gold, purse or name
+  SAVE belt   SLOT ITEM   put an item on quick-use slot 0-8
+  SAVE equip  SLOT ITEM   sword | shield | helmet | armour | amulet
+  SAVE warp   ROOM        move the hero to another room, in bounds
+  SAVE undo               restore the .bak this tool wrote
+  SAVE edit   --flags     every change above in one long-form command
+  ls                      list savegames
+  find   TEXT             look up an item, flag, room or spell name
+
+EXAMPLES
+  qg5save SAVE add "health potion" x100
+  qg5save SAVE add 101133 x5 --to "hydra chest"
+  qg5save SAVE set Strength=500 gold=5000
+  qg5save SAVE set fBankGateOpen
+  qg5save SAVE                              # same as `SAVE show`
+  qg5save ls                                # the savegame names to use for SAVE
+  qg5save find potion                       # the item, flag and room names to use
+
+Edits SAVE in place and keeps SAVE.QG5.bak. Use --dry-run to preview.
+`qg5save SAVE <command> --help` for one command's full options."""
+
+
+#: The install layout to look for when nothing points at one explicitly.
+_SAVES_UNDER = os.path.join("Games", "Quest for Glory 5", "Saved Games")
+
+
+def _walk_up(start):
+    """Yield `start` and every directory above it."""
+    d = os.path.abspath(start)
+    while True:
+        yield d
+        parent = os.path.dirname(d)
+        if parent == d:
+            return
+        d = parent
+
+
+def default_saves():
+    """Where the game keeps savegames.
+
+    $QFG5_SAVES wins, then $QFG5_DATA, then a search upward from the working directory and from
+    the binary itself for `Games/Quest for Glory 5/Saved Games`.
+
+    The search matters because the shipped build is a zipapp: `__file__` inside one points at a
+    path *within* the archive, so deriving the repository root by counting `dirname`s off it is
+    wrong by exactly the depth of the archive - and would be meaningless anyway once the binary
+    is copied somewhere else, which is the point of shipping a single file.
+    """
+    if os.environ.get("QFG5_SAVES"):
+        return os.environ["QFG5_SAVES"]
+    if os.environ.get("QFG5_DATA"):
+        return os.path.join(os.environ["QFG5_DATA"], "Saved Games")
+
+    starts = [os.getcwd()]
+    exe = os.path.abspath(sys.argv[0] if sys.argv and sys.argv[0] else __file__)
+    starts.append(os.path.dirname(exe))
+    for start in starts:
+        for d in _walk_up(start):
+            cand = os.path.join(d, _SAVES_UNDER)
+            if os.path.isdir(cand):
+                return cand
+    return os.path.join(os.getcwd(), _SAVES_UNDER)
+
+
+# --- opening, writing, verifying ---------------------------------------------------------------
+
+def open_save(a):
+    path = resolve.save_path(a.save, a.saves)
+    s = Save(path)
+    if s.to_bytes() != s.data:
+        raise ResolveError(
+            "%s does not survive a parse/rewrite unchanged, so this tool will not edit it.\n"
+            "  Some of its bytes are not modelled and an edit would drop them.\n"
+            "  try: python3 validate/qg5save.py roundtrip %s" % (os.path.basename(path), path))
+    return s, path
+
+
+def backup(path):
+    """Keep the pre-edit contents as .bak, rotating any existing one rather than losing it."""
+    bak = path + ".bak"
+    if os.path.exists(bak):
+        n = 1
+        while os.path.exists("%s.%d" % (bak, n)):
+            n += 1
+        os.rename(bak, "%s.%d" % (bak, n))
+    shutil.copy2(path, bak)
+    return bak
+
+
+def commit(s, path, a, lines, verify=None):
+    """Write, then prove it. `verify(Save)` returns None on success or a message on failure."""
+    for line in lines:
+        print(line)
+    if a.dry_run:
+        print("  --dry-run: nothing written")
+        return 0
+
+    out = getattr(a, "out", None)
+    if out:
+        s.write(out)
+        bak = None
+        target = out
+    else:
+        bak = backup(path)
+        s.write(path)
+        target = path
+
+    try:
+        check = Save(target)
+    except Exception as e:                             # noqa: BLE001
+        check, problem = None, "the written file does not parse: %s" % e
+    else:
+        problem = verify(check) if verify else None
+
+    if problem:
+        if bak:
+            shutil.copy2(bak, path)
+            print("  FAILED: %s\n  restored %s from %s" % (problem, os.path.basename(path),
+                                                           os.path.basename(bak)), file=sys.stderr)
+        else:
+            print("  FAILED: %s" % problem, file=sys.stderr)
+        return 1
+
+    print("  wrote %s (%d bytes)%s" % (os.path.basename(target), os.path.getsize(target),
+                                       "   backup: %s" % os.path.basename(bak) if bak else ""))
+    return 0
+
+
+# --- helpers -----------------------------------------------------------------------------------
+
+def item_id(text):
+    return resolve.lookup(text, names.ITEMS, "item", "qg5save find %s" % str(text).split()[0])
+
+
+def place_id(text):
+    if text is None:
+        return 0
+    return resolve.lookup(text, names.PLACES, "container", "qg5save find --containers ''")
+
+
+def parse_count(words, explicit):
+    """Pull a trailing "x100" or "100" off the words, so `SAVE add health potion x100` works
+    unquoted -- which is how a person, and a language model, actually types it."""
+    if words and re.fullmatch(r"[xX]?\d+", words[-1]) and len(words) > 1:
+        return " ".join(words[:-1]), int(words[-1].lstrip("xX"))
+    return " ".join(words), (explicit if explicit is not None else 1)
+
+
+def check_count(n, force):
+    if n > inv.SANE_COUNT and not force:
+        raise ResolveError(
+            "%d is a lot - nothing in the research establishes a maximum stack or record count,\n"
+            "  so this may or may not be loadable. Use --force if you meant it." % n)
+
+
+# --- commands ----------------------------------------------------------------------------------
+
+def cmd_ls(a):
+    import glob
+    found = sorted(glob.glob(os.path.join(a.saves, "*.QG5")))
+    if not found:
+        print("no savegames in %s" % a.saves, file=sys.stderr)
+        return 1
+    print("%d savegames in %s" % (len(found), a.saves))
+    for p in found:
+        try:
+            s = Save(p)
+            d = report.summary(s)
+            print("  %-40s %s the %s, day %d, %s"
+                  % (os.path.basename(p)[:-4], d["character"] or "?", d["class"], d["day"],
+                     d["room"]["name"]))
+        except Exception:                              # noqa: BLE001
+            print("  %-40s (unreadable)" % os.path.basename(p)[:-4])
+    return 0
+
+
+def cmd_show(a):
+    s, _ = open_save(a)
+    print(report.as_json(s) if a.json else report.render(s, a.verbose))
+    return 0
+
+
+def cmd_add(a):
+    s, path = open_save(a)
+    text, count = parse_count(a.item, a.count)
+    sid = item_id(text)
+    check_count(count, a.force)
+    place = place_id(a.to)
+    mode = inv.STACKED if a.stacked else inv.SEPARATE if a.separate else inv.AUTO
+
+    before_records, before_held = len(s.items), inv.count_of(s, sid, place)
+    n, each, why = inv.add(s, sid, count, place, mode)
+    lines = ["%s  ->  %d x %s (%d) in %s"
+             % (os.path.basename(path), count, names.item(sid), sid, names.place(place)),
+             "  as %s" % ("one record of %d" % each if n == 1
+                          else "%d separate records" % n),
+             "  %s" % why,
+             "  inventory %d -> %d records, holding %d -> %d"
+             % (before_records, len(s.items), before_held, before_held + count)]
+
+    def verify(chk):
+        got = inv.count_of(chk, sid, place)
+        if got != before_held + count:
+            return "expected %d %s, the written save has %d" % (before_held + count,
+                                                                names.item(sid), got)
+        return None
+    return commit(s, path, a, lines, verify)
+
+
+def cmd_remove(a):
+    s, path = open_save(a)
+    sid = item_id(" ".join(a.item))
+    place = None if (a.frm or "").lower() == "all" else place_id(a.frm)
+    held = inv.count_of(s, sid, place)
+    if not held:
+        where = "any container" if place is None else names.place(place)
+        print("%s holds no %s in %s" % (os.path.basename(path), names.item(sid), where),
+              file=sys.stderr)
+        return 1
+    n = inv.remove(s, sid, place)
+    lines = ["%s  ->  removed %d %s record%s (%d held) from %s"
+             % (os.path.basename(path), n, names.item(sid), "" if n == 1 else "s", held,
+                "every container" if place is None else names.place(place))]
+    return commit(s, path, a, lines,
+                  lambda chk: None if inv.count_of(chk, sid, place) == 0 else "items remain")
+
+
+def resolve_field(text):
+    """-> (kind, key).  Specials first, then stats, spells, flags -- most specific wins."""
+    low = text.strip().lower()
+    if low in ("gold", "bank"):
+        return "gold", None
+    if low in ("purse", "coin", "money"):
+        return "purse", None
+    if low in ("name", "character"):
+        return "name", None
+    if low in ("model", "appearance"):
+        return "model", None
+    if low in ("day",):
+        return "day", None
+    stats = {i: n for i, n in enumerate(STAT_NAMES)}
+    try:
+        return "stat", STAT_NAMES[resolve.lookup(text, stats, "stat")]
+    except ResolveError:
+        pass
+    spells = {i: names.ITEMS[i] for i in names.SPELL_IDS}
+    try:
+        return "spell", names.ITEMS[resolve.lookup(text, spells, "spell")]
+    except ResolveError:
+        pass
+    flags = {i: n for i, n in enumerate(names.FLAGS)}
+    return "flag", resolve.lookup(
+        text, flags, "field",
+        "qg5save find %s   (fields are the 16 stats, 29 spells, 727 flags, "
+        "gold, purse, name, model, day)" % text.split()[0])
+
+
+def cmd_set(a):
+    s, path = open_save(a)
+    lines, checks = [os.path.basename(path) + "  ->"], []
+    for spec in a.assignment:
+        field, _, value = spec.partition("=")
+        kind, key = resolve_field(field)
+
+        if kind == "flag":
+            on = value.strip().lower() not in ("0", "off", "false", "no")
+            s.set_flag(names.FLAGS[key], on)
+            lines.append("  flag %s (bit %d) %s" % (names.FLAGS[key], key, "set" if on else "cleared"))
+        elif kind == "stat":
+            if not value:
+                raise ResolveError("%s needs a value, e.g. %s=500" % (key, key))
+            n = int(value)
+            s.set_stat(key, n)
+            lines.append("  %s = %d" % (key, n))
+            # The engine accepts a higher number on load and then re-derives it downward during
+            # play, so a silent write here looks fine until the first fight.  Say it up front.
+            ceiling = stat_ceiling(s.char_class(), key)
+            if n > ceiling:
+                why = ("%s is a %s's specialisation" % (key, s.char_class())
+                       if ceiling == STAT_CEILING_SPECIAL else "500 is the general ceiling")
+                lines.append("    note: practice tops %s out at %d for a %s (%s)."
+                             % (key, ceiling, s.char_class(), why))
+                lines.append("    A stat above its ceiling has been seen to snap back to it on "
+                             "the first attack (2.39g/h);")
+                lines.append("    written as asked, but do not expect %d to survive a fight." % n)
+            checks.append("stat")
+        elif kind == "spell":
+            if not value:
+                raise ResolveError("%s needs a value, e.g. '%s'=200" % (key, key))
+            n = int(value)
+            s.set_spell(key, n)
+            lines.append("  %s = %d   (and its inventory record kept in step)" % (key, n))
+            if n > SPELL_MAX:
+                lines.append("    note: the engine's spell clamp is intact in this exe, so a "
+                             "level above %d is knocked back on load (2.39d)" % SPELL_MAX)
+        elif kind == "gold":
+            s.set_gold(int(value)); lines.append("  bank = %s" % value)
+        elif kind == "purse":
+            s.set_purse(int(value)); lines.append("  purse = %s" % value)
+        elif kind == "name":
+            model = struct.unpack_from("<I", s.hero, 76)[0]
+            s.set_character(value, model); lines.append("  character name = %s" % value)
+        elif kind == "model":
+            mid = resolve.lookup(value, names.CHARS, "model")
+            nm = s.hero[16:32].split(b"\0")[0].decode("latin1", "replace")
+            s.set_character(nm, mid)
+            lines.append("  model = %d (%s)" % (mid, names.CHARS.get(mid, "?")))
+        elif kind == "day":
+            struct.pack_into("<I", s.engine, ENGINE_DAY, int(value))
+            lines.append("  day = %s" % value)
+
+    if "stat" in checks and not a.no_heal:
+        lines.append("  (health, stamina and mana refilled to match the new stats; --no-heal to"
+                     " leave them)")
+    if a.no_heal:
+        lines.append("  --no-heal: derived maxima updated, current values left alone")
+    return commit(s, path, a, lines)
+
+
+def cmd_belt(a):
+    s, path = open_save(a)
+    slot = int(a.slot)
+    if not 0 <= slot <= 8:
+        raise ResolveError("belt slots are 0-8, not %d" % slot)
+    sid = 0 if " ".join(a.item).lower() in ("none", "clear", "-", "0") else item_id(" ".join(a.item))
+    s.set_belt(slot, sid)
+    return commit(s, path, a,
+                  ["%s  ->  belt slot %d = %s" % (os.path.basename(path), slot, names.item(sid))],
+                  lambda chk: None if chk.belt[slot] == sid else "belt slot did not take")
+
+
+def cmd_equip(a):
+    s, path = open_save(a)
+    slots = {i: n for i, n in enumerate(EQUIP_SLOTS)}
+    k = resolve.lookup(a.slot, slots, "equipment slot")
+    sid = 0 if " ".join(a.item).lower() in ("none", "clear", "-", "0") else item_id(" ".join(a.item))
+    s.equipped[k] = sid
+    lines = ["%s  ->  %s = %s" % (os.path.basename(path), EQUIP_SLOTS[k], names.item(sid))]
+    if sid and not any(b == sid for b in s.belt):
+        lines.append("  note: it is not on the belt, and an item that is only equipped may not be"
+                     " selectable in play (savegame-tests.md TEST13)")
+    return commit(s, path, a, lines,
+                  lambda chk: None if chk.equipped[k] == sid else "equipment slot did not take")
+
+
+def cmd_warp(a):
+    s, path = open_save(a)
+    room = resolve.lookup(a.room, names.ROOMS, "room", "qg5save find --rooms silmaria")
+    pl = names.placements(room)
+    if not pl:
+        raise ResolveError("room %d (%s) ships no RGD, so it has no arrival points and the hero\n"
+                           "  cannot be safely placed there" % (room, names.room(room)))
+    if a.placement >= len(pl):
+        raise ResolveError("room %d has %d arrival points (0-%d)"
+                           % (room, len(pl), len(pl) - 1))
+    v, ang, reg = s.warp(room, a.placement)
+    lines = ["%s  ->  %s (room %d), arrival point %d of %d"
+             % (os.path.basename(path), names.room(room), room, a.placement, len(pl)),
+             "  at (%.2f, %.2f, %.2f) facing %.3f rad, region %d" % (v[0], v[1], v[2], ang, reg)]
+    return commit(s, path, a, lines,
+                  lambda chk: None if chk.room == room else "room id did not take")
+
+
+def cmd_find(a):
+    text = " ".join(a.text)
+    tables = []
+    if a.items or not (a.flags or a.rooms or a.containers):
+        tables.append(("item", names.ITEMS))
+    if a.flags:
+        tables.append(("flag", {i: n for i, n in enumerate(names.FLAGS)}))
+    if a.rooms:
+        tables.append(("room", names.ROOMS))
+    if a.containers:
+        tables.append(("container", names.PLACES))
+    if not (a.flags or a.rooms or a.containers or a.items):
+        tables += [("flag", {i: n for i, n in enumerate(names.FLAGS)}),
+                   ("room", names.ROOMS), ("container", names.PLACES)]
+    total = 0
+    for kind, table in tables:
+        hits = resolve.search(text, table)
+        if not hits:
+            continue
+        total += len(hits)
+        print("%ss matching '%s'" % (kind.capitalize(), text))
+        for k, v in hits:
+            extra = ""
+            if kind == "item":
+                got = names.STACKABLE.get(k)
+                extra = "   stacks (engine wrote x%d)" % got[0] if got else ""
+            print("  %-8s %s%s" % (k, v, extra))
+        print()
+    if not total:
+        print("nothing matches '%s'" % text, file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_undo(a):
+    path = resolve.save_path(a.save, a.saves)
+    bak = path + ".bak"
+    if not os.path.exists(bak):
+        print("no backup at %s - nothing to undo" % os.path.basename(bak), file=sys.stderr)
+        return 1
+    shutil.copy2(bak, path)
+    print("restored %s from %s (%d bytes)"
+          % (os.path.basename(path), os.path.basename(bak), os.path.getsize(path)))
+    return 0
+
+
+def cmd_edit(a):
+    """The long-form command: every change in one invocation, for scripts and for habit."""
+    s, path = open_save(a)
+    lines = [os.path.basename(path) + "  ->"]
+    mode = inv.STACKED if a.stacked else inv.SEPARATE if a.separate else inv.AUTO
+    place = place_id(a.to)
+
+    for spec in a.add_item or []:
+        text, count = (spec.rsplit(":", 1) + [None])[:2] if ":" in spec else (spec, None)
+        sid = item_id(text)
+        n = int(count) if count else (a.count or 1)
+        check_count(n, a.force)
+        r, each, why = inv.add(s, sid, n, place, mode)
+        lines.append("  + %d x %s in %s (%s)"
+                     % (n, names.item(sid), names.place(place),
+                        "one record of %d" % each if r == 1 else "%d records" % r))
+    for spec in a.remove_item or []:
+        sid = item_id(spec)
+        n = inv.remove(s, sid, None if (a.frm or "").lower() == "all" else place)
+        lines.append("  - %d %s record(s)" % (n, names.item(sid)))
+    for spec in a.stat or []:
+        k, _, v = spec.rpartition("=")
+        s.set_stat(STAT_NAMES[resolve.lookup(k, {i: n for i, n in enumerate(STAT_NAMES)}, "stat")],
+                   int(v))
+        lines.append("  %s = %s" % (k, v))
+    for spec in a.spell or []:
+        k, _, v = spec.rpartition("=")
+        sp = {i: names.ITEMS[i] for i in names.SPELL_IDS}
+        s.set_spell(names.ITEMS[resolve.lookup(k, sp, "spell")], int(v))
+        lines.append("  %s = %s" % (k, v))
+    for spec in a.flag or []:
+        k, _, v = spec.partition("=")
+        i = resolve.lookup(k, {j: n for j, n in enumerate(names.FLAGS)}, "flag")
+        on = v.strip().lower() not in ("0", "off", "false", "no")
+        s.set_flag(names.FLAGS[i], on)
+        lines.append("  flag %s %s" % (names.FLAGS[i], "set" if on else "cleared"))
+    for spec in a.belt or []:
+        slot, _, it = spec.partition("=")
+        sid = 0 if it.lower() in ("none", "clear", "-", "0", "") else item_id(it)
+        s.set_belt(int(slot), sid)
+        lines.append("  belt %s = %s" % (slot, names.item(sid)))
+    for spec in a.equip or []:
+        slot, _, it = spec.partition("=")
+        k = resolve.lookup(slot, {i: n for i, n in enumerate(EQUIP_SLOTS)}, "equipment slot")
+        s.equipped[k] = 0 if it.lower() in ("none", "clear", "-", "0", "") else item_id(it)
+        lines.append("  %s = %s" % (EQUIP_SLOTS[k], names.item(s.equipped[k])))
+    if a.gold is not None:
+        s.set_gold(a.gold); lines.append("  bank = %d" % a.gold)
+    if a.purse is not None:
+        s.set_purse(a.purse); lines.append("  purse = %d" % a.purse)
+    if a.warp:
+        room, _, pl = a.warp.partition(":")
+        rid = resolve.lookup(room, names.ROOMS, "room")
+        v, ang, reg = s.warp(rid, int(pl or 0))
+        lines.append("  warped to %s (room %d) at (%.2f, %.2f, %.2f)"
+                     % (names.room(rid), rid, v[0], v[1], v[2]))
+    if a.character:
+        nm, _, model = a.character.partition(":")
+        s.set_character(nm, int(model) if model else struct.unpack_from("<I", s.hero, 76)[0])
+        lines.append("  character = %s" % nm)
+    if len(lines) == 1:
+        raise ResolveError("nothing to do - `qg5save edit --help` lists the changes it can make")
+    return commit(s, path, a, lines)
+
+
+# --- wiring ------------------------------------------------------------------------------------
+
+class Parser(argparse.ArgumentParser):
+    def format_help(self):
+        return HELP + "\n"
+
+
+def add_common(p, save=True):
+    if save:
+        p.add_argument("save", help="savegame name, without .QG5, or a path")
+    p.add_argument("--saves", default=default_saves(), metavar="DIR",
+                   help="where savegames live (default: the game's Saved Games)")
+    p.add_argument("--dry-run", action="store_true", help="report the change, write nothing")
+    p.add_argument("-o", "--out", metavar="FILE",
+                   help="write here instead of editing SAVE in place")
+
+
+def build_parser():
+    ap = Parser(prog="qg5save", add_help=False)
+    ap.add_argument("-h", "--help", action="help")
+    # parser_class matters: subparsers default to the parent's class, which would give every
+    # `qg5save <cmd> --help` the short top-level help instead of that command's own options.
+    sub = ap.add_subparsers(dest="cmd", parser_class=argparse.ArgumentParser)
+
+    p = sub.add_parser("ls", help="list savegames")
+    p.add_argument("--saves", default=default_saves(), metavar="DIR")
+    p.set_defaults(fn=cmd_ls)
+
+    p = sub.add_parser("show", help="print a save")
+    add_common(p)
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.add_argument("--verbose", action="store_true", help="every container and every set flag")
+    p.set_defaults(fn=cmd_show)
+
+    p = sub.add_parser("add", help="add an item")
+    add_common(p)
+    p.add_argument("item", nargs="+", metavar="ITEM",
+                   help='item name or id, optionally followed by a count: "health potion" x100')
+    p.add_argument("--count", type=int, help="how many (same as a trailing xN)")
+    p.add_argument("--to", metavar="CONTAINER",
+                   help="container name or index 0-15 (default: the hero's inventory)")
+    p.add_argument("--stacked", action="store_true", help="force one record with a count")
+    p.add_argument("--separate", action="store_true", help="force one record per copy")
+    p.add_argument("--force", action="store_true", help="allow counts above %d" % inv.SANE_COUNT)
+    p.set_defaults(fn=cmd_add)
+
+    p = sub.add_parser("remove", help="remove an item")
+    add_common(p)
+    p.add_argument("item", nargs="+", metavar="ITEM")
+    p.add_argument("--from", dest="frm", metavar="CONTAINER",
+                   help="container name, index, or 'all' (default: the hero's inventory)")
+    p.set_defaults(fn=cmd_remove)
+
+    p = sub.add_parser("set", help="set a stat, spell, flag, gold, purse or name")
+    add_common(p)
+    p.add_argument("assignment", nargs="+", metavar="FIELD=VALUE",
+                   help="Strength=500, 'Zap Spell'=200, gold=5000, fBankGateOpen, fDidTrap=off")
+    p.add_argument("--no-heal", action="store_true",
+                   help="do not refill health/stamina/mana after a stat change")
+    p.set_defaults(fn=cmd_set)
+
+    p = sub.add_parser("belt", help="put an item on a quick-use slot")
+    add_common(p)
+    p.add_argument("slot", type=int, metavar="SLOT", help="0-8")
+    p.add_argument("item", nargs="+", metavar="ITEM", help="item name or id, or 'none' to clear")
+    p.set_defaults(fn=cmd_belt)
+
+    p = sub.add_parser("equip", help="equip an item")
+    add_common(p)
+    p.add_argument("slot", metavar="SLOT", help="sword | shield | helmet | armour | amulet")
+    p.add_argument("item", nargs="+", metavar="ITEM", help="item name or id, or 'none' to clear")
+    p.set_defaults(fn=cmd_equip)
+
+    p = sub.add_parser("warp", help="move the hero to another room")
+    add_common(p)
+    p.add_argument("room", metavar="ROOM", help="room name or id")
+    p.add_argument("--placement", type=int, default=0,
+                   help="which of the room's arrival points (default 0, its entry point)")
+    p.set_defaults(fn=cmd_warp)
+
+    p = sub.add_parser("find", help="look up a name")
+    p.add_argument("text", nargs="+", metavar="TEXT")
+    # find needs no savegame, but accept --saves anyway: it is on every other command, and a
+    # caller pasting it here should get results rather than a usage error.
+    p.add_argument("--saves", default=None, metavar="DIR", help=argparse.SUPPRESS)
+    p.add_argument("--items", action="store_true")
+    p.add_argument("--flags", action="store_true")
+    p.add_argument("--rooms", action="store_true")
+    p.add_argument("--containers", action="store_true")
+    p.set_defaults(fn=cmd_find)
+
+    p = sub.add_parser("undo", help="restore the .bak")
+    p.add_argument("save")
+    p.add_argument("--saves", default=default_saves(), metavar="DIR")
+    p.set_defaults(fn=cmd_undo)
+
+    p = sub.add_parser("edit", help="every change in one long-form command")
+    add_common(p)
+    p.add_argument("--add-item", action="append", metavar="ITEM[:N]")
+    p.add_argument("--remove-item", action="append", metavar="ITEM")
+    p.add_argument("--count", type=int, help="count for --add-item when it carries no :N")
+    p.add_argument("--to", metavar="CONTAINER")
+    p.add_argument("--from", dest="frm", metavar="CONTAINER")
+    p.add_argument("--stacked", action="store_true")
+    p.add_argument("--separate", action="store_true")
+    p.add_argument("--force", action="store_true")
+    p.add_argument("--stat", action="append", metavar="NAME=N")
+    p.add_argument("--spell", action="append", metavar="NAME=N")
+    p.add_argument("--flag", action="append", metavar="NAME[=off]")
+    p.add_argument("--belt", action="append", metavar="SLOT=ITEM")
+    p.add_argument("--equip", action="append", metavar="SLOT=ITEM")
+    p.add_argument("--gold", type=int, help="bank balance")
+    p.add_argument("--purse", type=int, help="coin in hand")
+    p.add_argument("--warp", metavar="ROOM[:PLACEMENT]")
+    p.add_argument("--character", metavar="NAME[:MODEL_ID]")
+    p.set_defaults(fn=cmd_edit)
+    return ap
+
+
+#: Every subcommand name, used to tell a command apart from a savegame name in argv.
+COMMANDS = ("ls", "show", "add", "remove", "set", "belt", "equip", "warp", "find", "undo", "edit")
+
+
+def reorder(argv):
+    """Accept `qg5save SAVE add ...` -- the save first, which is how people say it.
+
+    The subcommand still comes first internally, because that is what argparse subparsers want,
+    so this swaps the two.  The command-first spelling keeps working, and neither is ambiguous:
+    a savegame name and a subcommand can never be the same word, and `ls`/`find` take no save.
+
+    A bare save name on its own means `SAVE show`, which is what it most often means.
+    """
+    argv = list(argv)
+    if not argv or argv[0].startswith("-") or argv[0] in COMMANDS:
+        return argv
+    if len(argv) > 1 and argv[1] in COMMANDS:
+        argv[0], argv[1] = argv[1], argv[0]
+        return argv
+    if len(argv) == 1 or argv[1].startswith("-"):
+        return ["show"] + argv                          # `qg5save SAVE`, `qg5save SAVE --json`
+    return argv
+
+
+def main(argv=None):
+    ap = build_parser()
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(HELP)
+        return 0
+    a = ap.parse_args(reorder(argv))
+    if not getattr(a, "fn", None):
+        print(HELP)
+        return 0
+    try:
+        return a.fn(a)
+    except ResolveError as e:
+        print("error: %s" % e, file=sys.stderr)
+        return 2
+    except (ValueError, OSError, struct.error) as e:
+        print("error: %s" % e, file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,73 @@
+# Quest for Glory V savegame editor
+
+Edit a `.QG5` savegame by name, not by hex offset.
+
+```sh
+python3 build.py                                # -> dist/qg5save
+dist/qg5save SAVE add "health potion" x100
+dist/qg5save SAVE set Strength=500 gold=5000
+dist/qg5save SAVE warp "Arena Grounds"
+dist/qg5save SAVE show
+```
+
+Items, story flags, rooms and containers are all named in plain English — `"health potion"`, not
+`101133` — and a name that does not resolve comes back with candidates rather than a traceback:
+
+```
+$ dist/qg5save SAVE add "helth potion" x100
+error: no item matches 'helth potion'
+  did you mean:  Health Potion (101133)   Mana Potion (101135)   Stealth Oil (101158)
+```
+
+Edits go in place, the previous version is kept as `SAVE.QG5.bak`, and `undo` restores it. The tool
+re-reads what it wrote and reports what actually happened; it refuses to touch a save it cannot
+parse completely, because an incomplete parse would drop the bytes it did not model.
+
+## Running it
+
+`dist/qg5save` is a single self-contained executable — a stdlib `zipapp` with a
+`/usr/bin/env python3` shebang — so it needs no checkout, no virtualenv and no dependencies beyond
+Python 3. Copy it to any machine that has `python3` and it works. The name and placement tables are
+bundled inside it.
+
+```sh
+python3 build.py            # -> dist/qg5save, a ~115 KB executable
+python3 build.py --if-stale # rebuild only if a source file is newer
+python3 tests/run_tests.py  # 68 checks, a few seconds
+```
+
+`dist/` is generated and gitignored, so it can go stale: rebuild (or use `--if-stale`) after
+changing any source file, otherwise you are running the previous build.
+
+### Finding the savegames
+
+With no `--saves`, the tool looks for `$QFG5_SAVES`, then `$QFG5_DATA/Saved Games`, then searches
+upward from the working directory and from the binary itself for a
+`Games/Quest for Glory 5/Saved Games` directory. Point it anywhere explicitly instead:
+
+```sh
+dist/qg5save --saves ~/my-saves ls
+dist/qg5save SAVE show          # SAVE is a save name; a path also works
+dist/qg5save find potion        # when a name will not resolve
+dist/qg5save                    # the help
+```
+
+## What's here
+
+| Path | What |
+|---|---|
+| `qg5/format.py` | the `Save` class, every offset constant, the writer |
+| `qg5/names.py` | the baked id↔name tables, loaded with `pkgutil` so they work inside the zipapp |
+| `qg5/resolve.py` | name → id, with suggestions on a miss and candidates on an ambiguity |
+| `qg5/inventory.py` | add/remove, and the stacking policy |
+| `qg5/report.py` | `show`, and `show --json` |
+| `qg5/cli.py` | the commands and the hand-written short help |
+| `qg5/data/*.json` | **checked in**: names, and every room's arrival points |
+| `gen_data.py` | regenerates those tables from the extracted game corpus |
+| `build.py` | builds `dist/qg5save` |
+| `tests/` | the test suite |
+
+`qg5/data/*.json` is checked in precisely so the editor builds and runs without the game corpus.
+`gen_data.py` is the exception: it reads extracted game data and is only runnable inside the
+research repository this project was split out of. `tests/run_tests.py` re-runs it there and
+compares, so the baked copies cannot drift from their sources unnoticed.
