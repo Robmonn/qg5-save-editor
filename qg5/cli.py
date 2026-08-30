@@ -415,12 +415,33 @@ def cmd_equip(a):
                   lambda chk: None if chk.equipped[k] == sid else "equipment slot did not take")
 
 
+# The combat encounter maps.  These carry full geometry and a valid arrival point, so every
+# structural check passes -- and the game still crashes on load, because the engine only ever
+# enters them through the world-map encounter system, with the encounter set up first.  A save
+# never names one: across 81 savegames the twelve combat saves all record 704 "Combat Inland
+# East", a *logical* room that ships no RGD of its own and borrows 700's geometry.
+#
+# Measured, not guessed.  Warping into 760 crashed on load; so did 761, whose arrival point names
+# an ordinary region -- while 440, which shares 760's odd region-0 arrival but is not a combat
+# map, loaded fine.  So it is the encounter, not the arrival point.
+COMBAT_MAPS = {700, 701, 702, 703, 760, 761, 762}
+
+
 def cmd_warp(a):
     s, path = open_save(a)
     room = resolve.lookup(a.room, names.ROOMS, "room", "qg5save find --rooms silmaria")
     if names.placement(room) is None:
         raise ResolveError("room %d (%s) ships no RGD, so it has no arrival point and the hero\n"
                            "  cannot be safely placed there" % (room, names.room(room)))
+    if room in COMBAT_MAPS:
+        raise ResolveError(
+            "room %d (%s) is a combat encounter map, and the game crashes on loading a save\n"
+            "  that names one -- measured, for this room's family.  The engine only enters these\n"
+            "  through a world-map encounter, which a restored save has not set up.\n"
+            "  A save records the encounter instead: every combat save in the corpus is in room\n"
+            "  704 'Combat Inland East', which ships no map of its own.\n"
+            "  To get into a fight, load a save the game itself made in one."
+            % (room, names.room(room)))
     v, ang, reg = s.warp(room)
     lines = ["%s  ->  %s (room %d)" % (os.path.basename(path), names.room(room), room),
              "  at (%.2f, %.2f, %.2f) facing %.3f rad, region %d" % (v[0], v[1], v[2], ang, reg)]
