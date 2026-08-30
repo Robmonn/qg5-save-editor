@@ -376,8 +376,10 @@ class Save:
         """Move the hero to another room, landing him on that room's own default RGD arrival point.
 
         A placement's vector/region/angle is a quad the engine itself arrives on when you walk
-        through an exit (2.14); placement 0 is the room's default entry point, and is the only one
-        this ever needs, since a save is never mid-walk through a specific door. Setting the room
+        through an exit (2.14). Placement 0 is NOT reliably a doorway (2.89/2.92 -- most placements
+        are NPC marks or floor points, not arrivals), so the baked table uses, for each room, the
+        placement index some real incoming door actually names in the exit graph, falling back to
+        placement 0 only for rooms no exit points at (see `gen_qg5save_data.py`). Setting the room
         id alone is NOT enough and strands the hero out of bounds - that is what TEST7 and TEST8
         did in the real engine (2.26d).
 

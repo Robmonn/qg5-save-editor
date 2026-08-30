@@ -437,7 +437,9 @@ COMBAT_MAPS = {700, 701, 702, 703, 760, 761, 762}
 #
 # Placement 39 is not a guess: it reproduces a debug-HUD capture of the engine walking 220 -> 200 to
 # 0.0001 in position and angle, region 1128 exactly (validate/rgd_placements.py HUD_DOORS).  So the
-# arrival point is not the cause, and neither is the source save.
+# arrival point is not the cause, and neither is the source save -- which also means the fix below
+# (warp now uses a room's real doorway placement, not always index 0) does not and cannot unblock
+# this room; it stays refused on its own.
 #
 # The corpus says the same thing first, as it did for the combat maps: **no savegame names room
 # 200** -- not one of the 91, including everything the engine wrote during real play -- while its
