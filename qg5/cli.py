@@ -376,8 +376,10 @@ def cmd_set(a):
             struct.pack_into("<d", s.engine, ENGINE_CLOCK, float(secs))
             lines.append("  time = %02d:%02d   (clock = %g seconds past midnight)"
                          % (secs // 3600, secs % 3600 // 60, float(secs)))
-            lines.append("    note: the engine relights the room from this on load, so this is "
-                         "what puts a room into night without playing to it.")
+            lines.append("    note: the clock is what the engine's main loop updates room "
+                         "lighting from, so this should be enough to")
+            lines.append("    put a room into night without playing to it - but that has not "
+                         "been checked in the running game yet.")
 
     if "stat" in checks and not a.no_heal:
         lines.append("  (health, stamina and mana refilled to match the new stats; --no-heal to"
