@@ -1,11 +1,10 @@
 """The command line.
 
-Two deliberate departures from the `validate/` house style, both in service of the same goal --
+Two deliberate design choices, both in service of the same goal --
 that someone who has never read this repository can drive the tool from `--help` alone:
 
-  * The top-level help is hand-written and short.  The convention elsewhere here is
-    `description=__doc__` with `RawDescriptionHelpFormatter`, which prints the whole module
-    docstring; that is right for a research probe whose docstring IS its specification, and wrong
+  * The top-level help is hand-written and short, rather than dumping a whole module docstring,
+    because that is right for a research probe whose docstring IS its specification, and wrong
     for a tool whose first screen has to be scannable.  Per-command `--help` carries the detail.
   * Names, not numbers, everywhere.  Every id argument goes through `resolve.lookup`, so a miss
     produces a list of candidates instead of a traceback.  See `resolve.py`.
@@ -107,8 +106,7 @@ def open_save(a):
     if s.to_bytes() != s.data:
         raise ResolveError(
             "%s does not survive a parse/rewrite unchanged, so this tool will not edit it.\n"
-            "  Some of its bytes are not modelled and an edit would drop them.\n"
-            "  try: python3 validate/qg5save.py roundtrip %s" % (os.path.basename(path), path))
+            "  Some of its bytes are not modelled and an edit would drop them." % os.path.basename(path))
     return s, path
 
 
@@ -375,7 +373,7 @@ def cmd_equip(a):
     lines = ["%s  ->  %s = %s" % (os.path.basename(path), EQUIP_SLOTS[k], names.item(sid))]
     if sid and not any(b == sid for b in s.belt):
         lines.append("  note: it is not on the belt, and an item that is only equipped may not be"
-                     " selectable in play (savegame-tests.md TEST13)")
+                     " selectable in play")
     return commit(s, path, a, lines,
                   lambda chk: None if chk.equipped[k] == sid else "equipment slot did not take")
 

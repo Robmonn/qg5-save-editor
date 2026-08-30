@@ -1,8 +1,8 @@
 """Rendering a save for a human (`show`) and for a program (`show --json`).
 
-Deliberately separate from `format.py`: the parser should not know how anything is printed, and
-the research dump in `validate/qg5save.py` -- which prints far more, including sections this tool
-has no business editing -- stays where the research is.  What is here is the player-facing view:
+Deliberately separate from `format.py`: the parser should not know how anything is printed, and a
+fuller research-oriented dump -- which prints far more, including sections this tool has no
+business editing -- stays elsewhere.  What is here is the player-facing view:
 who you are, what you are carrying, where you are, how far you have got.
 """
 import os, struct, json

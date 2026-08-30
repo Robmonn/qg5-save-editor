@@ -1,12 +1,10 @@
-"""The .QG5 savegame parser and writer -- the format core, moved out of validate/qg5save.py.
+"""The .QG5 savegame parser and writer -- the format core.
 
 This is the same code that round-trips the whole savegame corpus byte-identically and whose edits
-fourteen test saves proved the retail engine accepts (docs/savegame-tests.md).  It moved here so
-the standalone editor can ship it without the research repo; `validate/qg5save.py` is now a shim
-that re-exports everything below, so every script that imported it still works.
+fourteen test saves proved the retail engine accepts.
 
-Structure per `tools-and-docs/kostyas findings.txt` ("QfG5: savegame format"), corrected on four
-points against the corpus in the game's `Saved Games/` (see docs/SOLVED-GAMEPLAY.md 2.15):
+Structure per the original savegame-format research notes ("QfG5: savegame format"), corrected on four
+points against the corpus in the game's `Saved Games/`:
 
   1. An object record with data size 0 is 4 bytes total (the size word alone) - the `type`
      and `id` words are NOT written.  The notes' "unless object data size is zero" clause
@@ -75,9 +73,9 @@ HERO_REGION  = 72        # u32  index into the room's RGD region array
 HERO_POS     = 80        # 3 x f32  world x, y, z (z drifts - the hero settles onto the point)
 HERO_ORIENT  = 92        # f32  facing, radians, same convention as the placement angle
 
-# Player-blob layout, from QfG5.exe's own clamp and derived-stat routines (DISCOVERIES.md 2.22e).
+# Player-blob layout, from QfG5.exe's own clamp and derived-stat routines.
 # 0x465520 clamps 16 u32 at +0x08 and 29 u32 at +0x1B4, both to 400; 0x465570 then computes the
-# derived stats, and matching its arithmetic against the formulae in `kostyas findings.txt` names
+# derived stats, and matching its arithmetic against the original stat-formula research notes names
 # five of the sixteen outright.
 BLOB_STATS      = 0x08   # 16 u32, each capped at 400
 BLOB_NUM_STATS  = 16
@@ -89,8 +87,8 @@ STAT_MAX        = 400    # the clamp in the exe's own routine - but see STAT_CEI
 SPELL_MAX       = 400    # the spell clamp store is intact, so a level above 400 is knocked back
                          # the first time the clamp runs (2.39d)
 
-# The ceilings that actually bind in play, which are NOT 400 (SOLVED-GAMEPLAY.md 2.39g, 2.39h;
-# FACTS.md).  Ordinary practice tops every ability and skill out at 500, except that each class
+# The ceilings that actually bind in play, which are NOT 400.
+# Ordinary practice tops every ability and skill out at 500, except that each class
 # has exactly one ability and one skill that train to 550.  Measured, not assumed: a Fighter's
 # Strength set to 750 and to 900 both fell to exactly 550 the moment he attacked, and his Agility
 # - the *Thief's* specialisation, so an ordinary stat for him - stopped at 500.
@@ -120,7 +118,7 @@ def stat_ceiling(char_class, stat_name):
     return STAT_CEILING
 
 # All sixteen, from the character sheet's own labels in 160.QGM: messages (101, 0, N, 1) run
-# Strength at N=8 through Swimming at N=23, so `stat index = N - 8` (DISCOVERIES.md 2.23b). The
+# Strength at N=8 through Swimming at N=23, so `stat index = N - 8`. The
 # five the engine's derived-stat formulae independently identify - 0, 1, 2, 3, 8 - land exactly
 # where this list puts them, and N=24/25/26 are Health/Stamina/Mana, the three derived values.
 STAT_NAMES = ["Strength", "Intelligence", "Agility", "Vitality", "Luck", "Honor", "Offense",
@@ -268,8 +266,8 @@ class Save:
 
     # --- editing ---
     #
-    # Everything below writes only fields whose meaning is established (DISCOVERIES.md 2.16,
-    # 2.21-2.24). Nothing here touches the map state, the room data or the 32-36 byte trailer,
+    # Everything below writes only fields whose meaning is established.
+    # Nothing here touches the map state, the room data or the 32-36 byte trailer,
     # which are carried through verbatim - so an edited save keeps whatever those held.
 
     def set_stat(self, name, value):
@@ -411,7 +409,7 @@ class Save:
     # --- writer ---
     def to_bytes(self):
         """Re-serialise from the parsed structures. Byte-identical to the input when nothing
-        has been changed, which is the test that the parse is lossless (DISCOVERIES.md 2.25).
+        has been changed, which is the test that the parse is lossless.
 
         The sections this rebuilds field by field are the ones whose layout is understood; the
         map state, the room data and the trailer are carried through verbatim, because they are

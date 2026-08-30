@@ -1,7 +1,7 @@
 """Turn what a person typed into an id -- and, when that fails, into a useful error.
 
-This module is the reason the editor can be driven by someone (or something) that has never read
-`docs/ITEMS.md`.  Every id argument in the CLI goes through `lookup()`, so "health potion",
+This module is the reason the editor can be driven by someone (or something) that has never
+memorized the item id table.  Every id argument in the CLI goes through `lookup()`, so "health potion",
 "Health Potion", "HEALTH POTION", "potion health" and "101133" are all the same item, and a near
 miss comes back as a list of candidates rather than a traceback.
 
@@ -95,7 +95,7 @@ def save_path(text, saves_dir):
     """Resolve a bare save name to .../Saved Games/<name>.QG5.  A path is taken as given.
 
     Saves have no title inside the file -- the format stores the *character's* name in the hero
-    object, not the slot's (docs/FORMATS.md).  So a save's identity is its filename, and this
+    object, not the slot's.  So a save's identity is its filename, and this
     matches on the stem, case-insensitively, the way a person refers to one out loud.
     """
     if os.path.sep in text or text.lower().endswith(".qg5"):
