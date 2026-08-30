@@ -426,6 +426,24 @@ def cmd_equip(a):
 # map, loaded fine.  So it is the encounter, not the arrival point.
 COMBAT_MAPS = {700, 701, 702, 703, 760, 761, 762}
 
+# Room 200 "Town Square" refuses a restored save too, and not for the combat-map reason -- it is an
+# ordinary walkable city room with its own ROM, RGD and DLL, reached on foot from Nob Hill and Low
+# Town.  Measured, four loads, varying both the source save and the arrival point:
+#
+#   Blank_Save   (room 420) -> 200, placement 0             crash
+#   Blank_Save   (room 420) -> 220, placement 0             LOADS   <- the control
+#   THF1_Stealth (room 220) -> 200, placement 0             crash
+#   THF1_Stealth (room 220) -> 200, placement 39            crash
+#
+# Placement 39 is not a guess: it reproduces a debug-HUD capture of the engine walking 220 -> 200 to
+# 0.0001 in position and angle, region 1128 exactly (validate/rgd_placements.py HUD_DOORS).  So the
+# arrival point is not the cause, and neither is the source save.
+#
+# The corpus says the same thing first, as it did for the combat maps: **no savegame names room
+# 200** -- not one of the 91, including everything the engine wrote during real play -- while its
+# three neighbours 210/220/230 hold 31 between them.
+UNENTERABLE = {200}
+
 
 def cmd_warp(a):
     s, path = open_save(a)
@@ -433,6 +451,15 @@ def cmd_warp(a):
     if names.placement(room) is None:
         raise ResolveError("room %d (%s) ships no RGD, so it has no arrival point and the hero\n"
                            "  cannot be safely placed there" % (room, names.room(room)))
+    if room in UNENTERABLE:
+        raise ResolveError(
+            "room %d (%s) crashes the game when a save names it, measured across four loads\n"
+            "  with two different source saves and two different arrival points -- including the\n"
+            "  one the engine itself uses walking in from Nob Hill (placement 39, HUD-verified).\n"
+            "  No savegame in the corpus names it either, while its neighbours hold 31 between\n"
+            "  them.  The cause is not known; it is not the arrival point and not the save.\n"
+            "  Walk in from Nob Hill or Low Town instead, and save once you are there."
+            % (room, names.room(room)))
     if room in COMBAT_MAPS:
         raise ResolveError(
             "room %d (%s) is a combat encounter map, and the game crashes on loading a save\n"
