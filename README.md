@@ -49,7 +49,7 @@ python qg5save mysave show
 ```sh
 python3 build.py            # -> dist/qg5save, a ~115 KB executable
 python3 build.py --if-stale # rebuild only if a source file is newer
-python3 tests/run_tests.py  # 68 checks, a few seconds
+python3 tests/run_tests.py  # 83 checks, a few seconds
 ```
 
 `dist/` is generated and gitignored, so it can go stale: rebuild (or use `--if-stale`) after

@@ -34,7 +34,7 @@ COMMANDS
   SAVE show               character sheet, inventory, flags        [--json]
   SAVE add    ITEM [xN]   add an item, by name or id
   SAVE remove ITEM        remove an item
-  SAVE set    FIELD=N     a stat, spell, flag, gold, purse or name
+  SAVE set    FIELD=N     a stat, spell, flag, gold, purse, time or name
   SAVE belt   SLOT ITEM   put an item on quick-use slot 0-8
   SAVE equip  SLOT ITEM   sword | shield | helmet | armour | amulet
   SAVE warp   ROOM        move the hero to another room, in bounds
@@ -273,6 +273,8 @@ def resolve_field(text):
         return "model", None
     if low in ("day",):
         return "day", None
+    if low in ("time", "clock", "hour"):
+        return "time", None
     stats = {i: n for i, n in enumerate(STAT_NAMES)}
     try:
         return "stat", STAT_NAMES[resolve.lookup(text, stats, "stat")]
@@ -287,7 +289,33 @@ def resolve_field(text):
     return "flag", resolve.lookup(
         text, flags, "field",
         "qg5save find %s   (fields are the 16 stats, 29 spells, 727 flags, "
-        "gold, purse, name, model, day)" % text.split()[0])
+        "gold, purse, name, model, day, time)" % text.split()[0])
+
+
+def parse_clock(text):
+    """`23:00`, `23`, `11pm` or a bare second count -> seconds past midnight, 0 <= s < 86400."""
+    t = (text or "").strip().lower()
+    if not t:
+        raise ResolveError("time needs a value, e.g. time=23:00")
+    ampm = None
+    if t.endswith("am") or t.endswith("pm"):
+        ampm, t = t[-2:], t[:-2].strip()
+    m = re.match(r"^(\d{1,2})(?::(\d{1,2}))?$", t)
+    if m:
+        h, mi = int(m.group(1)), int(m.group(2) or 0)
+        if ampm:
+            if not 1 <= h <= 12:
+                raise ResolveError("a 12-hour time needs an hour 1-12, not %r" % text)
+            h = (h % 12) + (12 if ampm == "pm" else 0)
+        if not (0 <= h < 24 and 0 <= mi < 60):
+            raise ResolveError("%r is not a time of day (00:00 to 23:59)" % text)
+        return h * 3600 + mi * 60
+    if re.match(r"^\d+$", t):
+        n = int(t)
+        if n >= 86400:
+            raise ResolveError("%r is more than a day of seconds" % text)
+        return n
+    raise ResolveError("time wants HH:MM (or 11pm, or a second count), not %r" % text)
 
 
 def cmd_set(a):
@@ -343,6 +371,13 @@ def cmd_set(a):
         elif kind == "day":
             struct.pack_into("<I", s.engine, ENGINE_DAY, int(value))
             lines.append("  day = %s" % value)
+        elif kind == "time":
+            secs = parse_clock(value)
+            struct.pack_into("<d", s.engine, ENGINE_CLOCK, float(secs))
+            lines.append("  time = %02d:%02d   (clock = %g seconds past midnight)"
+                         % (secs // 3600, secs % 3600 // 60, float(secs)))
+            lines.append("    note: the engine relights the room from this on load, so this is "
+                         "what puts a room into night without playing to it.")
 
     if "stat" in checks and not a.no_heal:
         lines.append("  (health, stamina and mana refilled to match the new stats; --no-heal to"
@@ -554,10 +589,11 @@ def build_parser():
                    help="container name, index, or 'all' (default: the hero's inventory)")
     p.set_defaults(fn=cmd_remove)
 
-    p = sub.add_parser("set", help="set a stat, spell, flag, gold, purse or name")
+    p = sub.add_parser("set", help="set a stat, spell, flag, gold, purse, time or name")
     add_common(p)
     p.add_argument("assignment", nargs="+", metavar="FIELD=VALUE",
-                   help="Strength=500, 'Zap Spell'=200, gold=5000, fBankGateOpen, fDidTrap=off")
+                   help="Strength=500, 'Zap Spell'=200, gold=5000, time=23:00, "
+                        "fBankGateOpen, fDidTrap=off")
     p.add_argument("--no-heal", action="store_true",
                    help="do not refill health/stamina/mana after a stat change")
     p.set_defaults(fn=cmd_set)
