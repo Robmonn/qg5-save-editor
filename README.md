@@ -5,6 +5,7 @@ Edit a `.QG5` savegame by name, not by hex offset.
 ```sh
 qg5save mysave add "health potion" x100
 qg5save mysave set Strength=500 gold=5000
+qg5save mysave set time=23:00
 qg5save mysave warp "Arena Grounds"
 qg5save mysave show
 ```
@@ -18,6 +19,40 @@ Items, story flags, rooms and containers are all named in plain English — `"he
 Edits go in place, the previous version is kept as a `.bak` file, and `undo` restores it. The tool
 re-reads what it wrote and reports what actually happened; it refuses to touch a save it cannot
 parse completely, because an incomplete parse would drop the bytes it did not model.
+
+## What `set` can change
+
+One command covers stats, skills, spells, story flags and the odds and ends. Several assignments in
+one call are fine, and `--dry-run` previews any of them without writing.
+
+| Field | Example | Notes |
+|---|---|---|
+| any of the 16 stats and skills | `Strength=500` | 500 is the practical ceiling, 550 for your class's own ability and skill — the tool warns above that, because the engine re-derives an over-high stat downward on your first attack |
+| any of the 29 spells | `"Zap Spell"=300` | 400 is a live clamp: a higher level is knocked back when the save loads |
+| any of the 727 story flags | `fBankGateOpen`, `fDidTrap=off` | bare name turns it on; `=off`/`=0`/`=no` turns it off |
+| `gold`, `purse` | `gold=5000 purse=900` | bank balance and coin in hand |
+| `name`, `model` | `name=Elsa` | the character's name, and which character model you are |
+| `day` | `day=5` | the calendar day |
+| `time` | `time=23:00` | time of day |
+
+Changing a stat refills health, stamina and mana to match the new maxima; pass `--no-heal` to leave
+the current values alone.
+
+### `time=`, and what it is for
+
+`time=` accepts `23:00`, a bare hour (`23`), a 12-hour clock (`11pm`), or a raw count of seconds
+past midnight. Anything that is not a time of day is refused rather than written:
+
+```sh
+qg5save mysave set time=23:00      # 11 at night
+qg5save mysave set day=5 time=6:30 # both at once
+```
+
+It writes the engine's clock, which is seconds past midnight as a 64-bit float — the same field
+`show` prints as `day 3 at 08:21`. The game's main loop updates room lighting from that clock, so
+this should be enough to bring a room up at night without playing through to it. **That last part
+has not been checked in the running game**, so treat the lighting as the expected effect rather
+than a promised one; the clock and day themselves do round-trip.
 
 ## Getting it
 
