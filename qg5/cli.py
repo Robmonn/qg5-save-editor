@@ -184,8 +184,13 @@ def parse_count(words, explicit):
 def check_count(n, force):
     if n > inv.SANE_COUNT and not force:
         raise ResolveError(
-            "%d is a lot - nothing in the research establishes a maximum stack or record count,\n"
-            "  so this may or may not be loadable. Use --force if you meant it." % n)
+            "%d is a lot - the engine itself never writes a row above %d (its merge clamps there,\n"
+            "  SOLVED-GAMEPLAY.md 2.83e), and what it does with a bigger one on load is untested.\n"
+            "  Use --force if you meant it." % (n, inv.ENGINE_MAX))
+    if n > inv.ENGINE_MAX:
+        print("warning: %d is above the engine's own ceiling of %d - Inventory::add clamps a merged\n"
+              "  row there (SOLVED-GAMEPLAY.md 2.83e), so this count may not survive a load."
+              % (n, inv.ENGINE_MAX), file=sys.stderr)
 
 
 # --- commands ----------------------------------------------------------------------------------

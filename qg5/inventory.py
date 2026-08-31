@@ -27,9 +27,12 @@ real evidence about what the game itself does.  Nothing branches on it any more.
 """
 from . import names
 
-#: Above this, a single command is more likely a typo than an intent.  Nothing in the docs
-#: establishes a maximum stack or record count, so this is a speed bump, not a known limit.
+#: Above this, a single command is more likely a typo than an intent.  A speed bump, not a limit.
 SANE_COUNT = 999
+
+#: The engine's own ceiling on a merged row, from `Inventory::add`'s clamp (2.83e): it will never
+#: *produce* a count above this.  What it does with a file that already holds one is untested.
+ENGINE_MAX = 0xffff
 
 AUTO, STACKED, SEPARATE = "auto", "stacked", "separate"
 
