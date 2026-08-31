@@ -676,8 +676,8 @@ def build_parser():
     p.add_argument("--count", type=int, help="how many (same as a trailing xN)")
     p.add_argument("--to", metavar="CONTAINER",
                    help="container name or index 0-15 (default: the hero's inventory)")
-    p.add_argument("--stacked", action="store_true", help="force one record with a count")
-    p.add_argument("--separate", action="store_true", help="force one record per copy")
+    p.add_argument("--stacked", action="store_true", help="one record with a count (the default)")
+    p.add_argument("--separate", action="store_true", help="one record per copy instead")
     p.add_argument("--force", action="store_true", help="allow counts above %d" % inv.SANE_COUNT)
     p.set_defaults(fn=cmd_add)
 

@@ -1,21 +1,26 @@
-"""Adding and removing items -- and the one genuinely open question in this tool.
+"""Adding and removing items -- and the question that used to be open here.
 
 An inventory record is four u32: sprite id, amount, container index, zap flag.  So there are two
 ways to give the hero a hundred of something, and **the corpus shows the engine using both**:
 
-    one record with amount = 100      Drachma, Arrow, Fruit, Flower, Mana Pill
+    one record with amount = 100      Drachma, Arrow, Health Potion, Mana Pill, Flower, ...
     a hundred records of amount = 1   everything else, as far as any save shows
 
-Which is right for a given item is *not settled*.  No save the engine wrote has a Health Potion
-stack above 1, so writing `Health Potion x100` as a single record is an untested guess -- it might
-show up in the inventory window as one potion, or not at all.  A hundred separate records is
-known to work, because that is what the hand-edited save in this repo's corpus does.
+Which is right for a given item **is settled, and the answer is "either"** (`WIP-GAMEPLAY.md`
+2.83b).  Two saves built here -- `STACKALL_1.QG5`, seven never-attested items as one stacked
+record each, and `STACKALL_2_control.QG5`, the same seven as separate rows -- were loaded in the
+retail engine, and the inventory window showed **a stack in both cases**.  So `amount` is honoured
+for every item, not just the thirteen the corpus happens to attest, and the window additionally
+folds duplicate rows of the same item into one icon.  The thirteen were a sampling artefact: they
+are what a player accumulates in bulk, not a class of item.
 
-So the default is `auto`: stack what the corpus proves the engine stacks, and write separate
-records for everything else.  `--stacked` / `--separate` override.  The evidence itself is baked
-into `data/names.json` ahead of time, from real saves this tool did not write itself, so when a
-save finally settles the open question, regenerating that table changes the default with it
-rather than a hardcoded opinion.
+The default is therefore `stacked` for everything -- one record with a count, which is what the
+engine writes for the items it does bulk up, and which the window renders identically to the long
+form anyway.  `--separate` still writes one record per copy for anyone who wants the old shape.
+
+`names.STACKABLE` survives as **provenance, not policy**: item id -> the largest stack an
+engine-written save is known to hold, which `find` prints and which is worth keeping because it is
+real evidence about what the game itself does.  Nothing branches on it any more.
 """
 from . import names
 
@@ -27,7 +32,10 @@ AUTO, STACKED, SEPARATE = "auto", "stacked", "separate"
 
 
 def stacks(sprite_id):
-    """Does the engine itself store this item as one record with a count?"""
+    """Is this item one the engine itself is *observed* to store as a counted record?
+
+    Provenance only -- every item stacks (see the module docstring).  Kept for `find`'s readout.
+    """
     return sprite_id in names.STACKABLE
 
 
@@ -43,13 +51,11 @@ def plan(sprite_id, count, mode=AUTO):
     """-> (n_records, amount_per_record, why).  Pure: decides nothing about a save."""
     if count < 1:
         raise ValueError("count must be at least 1")
-    if mode == STACKED or (mode == AUTO and stacks(sprite_id)):
-        why = (evidence(sprite_id) or "forced with --stacked") if mode != STACKED \
-            else "forced with --stacked"
+    if mode != SEPARATE:
+        why = ("forced with --stacked" if mode == STACKED else
+               evidence(sprite_id) or "every item stacks in the inventory window (2.83b)")
         return 1, count, why
-    why = ("forced with --separate" if mode == SEPARATE else
-           "no save the engine wrote stacks this item; --stacked to force one record")
-    return count, 1, why
+    return count, 1, "forced with --separate"
 
 
 def add(save, sprite_id, count=1, place=0, mode=AUTO):
