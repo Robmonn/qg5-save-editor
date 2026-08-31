@@ -46,12 +46,19 @@ standing on Nob Hill right after the Erasmus' House scene, at the very start of 
 
 ```sh
 qg5save newguy new                        # newguy.QG5, ready to play
-qg5save newguy set name=Elsa              # rename the character, same as any other save
+qg5save newguy new as Elsa                # ...as Elsa instead of the Hero
+qg5save newguy set name=Elsa              # renaming the character is a separate, ordinary edit
 ```
 
-`new` takes no options of its own beyond the ones every command has (`--saves`, `--dry-run`,
-`-o`). An existing `newguy.QG5` is overwritten and kept as `newguy.QG5.bak`, exactly like any other
-edit — there is no separate `--force` flag to remember.
+`new` takes no `--` options of its own beyond the ones every command has (`--saves`, `--dry-run`,
+`-o`) — `as WHO` is a trailing positional, like `warp ROOM` or `add ITEM xN`. An existing
+`newguy.QG5` is overwritten and kept as `newguy.QG5.bak`, exactly like any other edit — there is no
+separate `--force` flag to remember.
+
+`as` picks which of the three character models to play: `Hero` (the default), `Elsa`, or `Magnum`.
+All three are fully playable data, but only Elsa's move set was finished to match the Hero's —
+Magnum's is missing moves the other two have, so `new ... as Magnum` warns that he plays the wrong
+animation for almost everything past the basics.
 
 The template is checked into `qg5/data/Blank_Save.QG5` and baked into the zipapp, the same way the
 name tables are, so `new` works without the game installed.

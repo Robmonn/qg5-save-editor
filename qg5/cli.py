@@ -25,6 +25,15 @@ from .format import (Save, STAT_NAMES, EQUIP_SLOTS, ENGINE_GOLD, ENGINE_DAY, ENG
                      SPELL_MAX, STAT_CEILING_SPECIAL, stat_ceiling)
 from .resolve import ResolveError
 
+#: The three character models the game's own move-set data actually supports playably: Elsa's
+#: first 24 clips mirror the Hero's one-for-one, so she walks, runs, fights and blocks correctly
+#: and can additionally fire a bow the Hero has no animation for; Magnum's table was never
+#: finished to match and is missing moves (e.g. BLOCK03) that the other two carry, so he plays the
+#: wrong animation for almost everything past the basics (docs/FACTS.md, "Elsa and Magnum were
+#: meant to be playable...").  Every other model id is an NPC/monster mesh with no player-control
+#: animation set at all, so `new ... as X` only offers these three.
+PLAYABLE = {10: "Hero", 20: "Elsa", 25: "Magnum"}
+
 HELP = """qg5save - Quest for Glory V savegame editor
 
 USAGE
@@ -40,7 +49,7 @@ COMMANDS
   SAVE warp   ROOM        move the hero to another room, in bounds
   SAVE undo               restore the .bak this tool wrote
   SAVE edit   --flags     every change above in one long-form command
-  SAVE new                create SAVE from the blank template, no existing save needed
+  SAVE new    [as WHO]     create SAVE from the blank template   [as Elsa | as Magnum]
   ls                      list savegames
   find   TEXT             look up an item, flag, room or spell name
 
@@ -51,7 +60,8 @@ EXAMPLES
   qg5save SAVE set fBankGateOpen
   qg5save SAVE                              # same as `SAVE show`
   qg5save newguy new                        # a fresh save, not built from any existing one
-  qg5save newguy set name=Elsa              # ...then name the character, like any other edit
+  qg5save newguy new as Elsa                # ...playing as Elsa instead of the Hero
+  qg5save newguy set name=Elsa              # renaming the character is a separate, ordinary edit
   qg5save ls                                # the savegame names to use for SAVE
   qg5save find potion                       # the item, flag and room names to use
 
@@ -594,6 +604,20 @@ def cmd_new(a):
              "  House, at the very start of the game)"]
     if os.path.exists(path):
         lines.append("  overwriting the existing save (kept as .bak, same as any other edit)")
+
+    words = list(a.character or [])
+    if words and words[0].lower() == "as":
+        words = words[1:]
+    if words:
+        mid = resolve.lookup(" ".join(words), PLAYABLE, "playable character",
+                             "as Hero | as Elsa | as Magnum")
+        s.set_character(PLAYABLE[mid], mid)
+        lines.append("  playing as %s (model %d)" % (PLAYABLE[mid], mid))
+        if mid == 25:
+            lines.append("    note: Magnum's animation table was never finished to match the "
+                         "Hero's -- he plays the")
+            lines.append("    wrong animation for almost everything past the basics (FACTS.md, "
+                         "\"Elsa and Magnum...\")")
     return commit(s, path, a, lines)
 
 
@@ -767,6 +791,8 @@ def build_parser():
 
     p = sub.add_parser("new", help="create a new save from the blank template")
     add_common(p)
+    p.add_argument("character", nargs="*", metavar="[as WHO]",
+                   help="'as Elsa' or 'as Magnum' -- default is the Hero")
     p.set_defaults(fn=cmd_new)
 
     p = sub.add_parser("undo", help="restore the .bak")
