@@ -456,11 +456,18 @@ class Save:
         used = {oid for room in self.objects for _typ, oid, _p in room if oid is not None}
         installed = []
 
+        claimed = set()
         for spec in entry["objects"]:
             slot, payload = spec["slot"], spec["payload"]
             model = struct.unpack_from("<I", payload, len(payload) - 36)[0]
             oid = None
             for typ, existing, p in self.objects[slot]:                 # already there?
+                # `claimed` matters as soon as a template names two objects of the same model --
+                # room 760's four Bearmen, room 761's two Dragonlings.  Without it the second
+                # spec re-finds the object the first one just claimed, every handle ends up
+                # pointing at one monster, and the room comes up with a single Bearman in it.
+                if existing in claimed:
+                    continue
                 if typ == spec["type"] and len(p) >= 36 and \
                         struct.unpack_from("<I", p, len(p) - 36)[0] == model:
                     oid = existing
@@ -470,6 +477,7 @@ class Save:
                 used.add(oid)
                 self.objects[slot] = self.objects[slot] + [(spec["type"], oid, payload)]
                 self.obj_total = max(self.obj_total, oid + 1)
+            claimed.add(oid)
             struct.pack_into("<I", trailer, spec["handle"], oid)
             installed.append((_names.CHARS.get(model, "model %d" % model), oid))
 

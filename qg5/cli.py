@@ -18,7 +18,7 @@ Safety, since this writes to files the game reads:
   * after writing, the file is re-read and the change confirmed, and the backup is restored if
     the confirmation fails.  The tool reports what actually happened, not what it intended.
 """
-import os, sys, re, shutil, argparse, struct
+import os, sys, re, shutil, argparse, struct, collections
 
 from . import names, inventory as inv, report, resolve
 from .format import (Save, STAT_NAMES, EQUIP_SLOTS, ENGINE_GOLD, ENGINE_DAY, ENGINE_CLOCK,
@@ -415,37 +415,31 @@ def cmd_equip(a):
                   lambda chk: None if chk.equipped[k] == sid else "equipment slot did not take")
 
 
-# The combat encounter maps -- the **shoreline** three only.
+# The combat encounter maps -- **762 alone**, and only because nobody has captured one yet.
 #
-# The game's random fights are fought on reusable outdoor maps that a save never names directly: it
-# names a *logical* room (704 "Combat Inland East" and its siblings), which ships no geometry of its
-# own and borrows one of these.  Every combat save in the corpus, 14 of 14, is in room 704.
+# The game's random fights are fought on reusable outdoor maps, and the two branches of the family
+# record themselves in a savegame completely differently (SOLVED-GAMEPLAY.md 2.93):
 #
-# The refusal used to cover 700-703 as well, on the strength of loading 760 and 761 and assuming
-# the family behaved alike.  It does not.  Measured, one room per save, all plain warps carrying no
-# encounter state at all (SOLVED-GAMEPLAY.md 2.93):
+#   inland 700-703   a save names the *logical* room instead -- 704 "Combat Inland East" and its
+#                    siblings, which ship no geometry and borrow one of these.  The trailer is 4
+#                    bytes and holds no handles, so a `warp` into 700-703 needs nothing built and
+#                    all four LOAD.
+#   shore 760-762    a save names the geometry room **directly**, and its trailer is a 16-slot u32
+#                    handle array naming the monsters standing in the room.  A built save with
+#                    someone else's trailer names objects it does not contain -- the room-200
+#                    fault of 2.92c exactly -- and crashes.
 #
-#   700, 701, 702, 703  Generic Combat Inland 1-4     ->  LOAD
-#   760, 761, 762       Generic Combat Shoreline 1-3  ->  crash
+# So `install_room_entry` is the fix here too, and it now has templates: `room_760.QG5` (4 Bearmen,
+# handles at 0/4/8/12) and `room_761.QG5` (2 Dragonlings, handles at 0/4), both engine-written from
+# real random encounters while walking the world map.  760 and 761 are therefore built rather than
+# refused, like room 200 before them.
 #
-# and 704 with its room id changed to 700, encounter and all, loads too.  So the engine does not
-# refuse "a combat map"; the inland four are ordinary rooms as far as a savegame is concerned.
-#
-# Three things separate the halves, and none of them is the arrival point -- `placement()` returns
-# index 0 for all seven, so the loading saves used the same point the crashing ones did:
-#
-#   * the savegame's own map state groups them.  Its 14-record encounter-map pool at map+1516 reads
-#     group 1 = {700, 701, 702, 703}, group 2 = {760, 761, 762}, group 3 = {795, 805, 806},
-#     group 4 = {790, 800, 801} -- the split is in the data, not invented here.
-#   * the inland maps' logical rooms are real: 704-707 are named in the exe's room table and one of
-#     them is in 14 savegames.  The shoreline maps' logical rooms, 765-767, are unnamed slots that
-#     ship no resources of any kind.  Nothing in the shipped game ever enters a shore encounter.
-#   * the live-room marker is NOT it: 761 crashes both with the marker in its own slot and with it
-#     left stale (2.93 round 2), so this is not a repeat of 2.92c-i.
-#
-# What the shoreline rooms actually want on load is unknown; the next step is a crash address, and
-# they reproduce reliably from `CM8`/`CM9`/`CM10` in `$GAME/Saved Games/`.
-COMBAT_MAPS = {760, 761, 762}
+# 762 stays refused because no shore encounter has yet occurred there -- it is not known to be
+# different, only uncaptured.  One engine-written save in room 762 and `gen_qg5save_data.py` bakes
+# its template like the other two, at which point this set is empty.  Do NOT guess a template from
+# 760's or 761's: the handle count differs per encounter (4 vs 2) and the monsters differ too
+# (Bearman vs Dragonling), so there is nothing to extrapolate from.
+COMBAT_MAPS = {762}
 
 # Rooms a save may not name at all.  **Empty** - room 200 Town Square was the only member, and
 # the reason it crashed is now known and fixed rather than avoided (SOLVED-GAMEPLAY.md 2.92c).
@@ -483,22 +477,26 @@ def cmd_warp(a):
             % (room, names.room(room)))
     if room in COMBAT_MAPS:
         raise ResolveError(
-            "room %d (%s) is a shoreline combat map, and the game crashes on loading a save\n"
-            "  that names one -- measured for all three, 760, 761 and 762.  Nothing in the\n"
-            "  shipped game ever enters them: their logical rooms 765-767 are unnamed slots with\n"
-            "  no resources, unlike the inland maps' 704-707.  Why they refuse is not yet known.\n"
-            "  The inland maps 700-703 are NOT refused -- those load, and 700 is the one to use\n"
-            "  if you want a fight map.  To get into an actual fight, load a save the game itself\n"
-            "  made in one."
+            "room %d (%s) has never been captured in a savegame, so there is no template for\n"
+            "  the monsters its trailer has to name, and a save built without them crashes on\n"
+            "  load (the room-200 fault, 2.92c).  Its two siblings 760 and 761 ARE supported --\n"
+            "  walk the world map until a random encounter drops you on this one, save there,\n"
+            "  and `validate/gen_qg5save_data.py` will bake it in too."
             % (room, names.room(room)))
 
     v, ang, reg = s.warp(room)
     lines = ["%s  ->  %s (room %d)" % (os.path.basename(path), names.room(room), room),
              "  at (%.2f, %.2f, %.2f) facing %.3f rad, region %d" % (v[0], v[1], v[2], ang, reg)]
-    for who, oid in s.installed:
-        lines.append("  rebuilt this room's entry state: %s as object %d, and the trailer handle\n"
-                     "  that names it -- without it the engine crashes on load (2.92c)"
-                     % (who, oid))
+    if s.installed:
+        by_name = collections.OrderedDict()
+        for who, oid in s.installed:
+            by_name.setdefault(who, []).append(oid)
+        what = ", ".join("%d x %s as object%s %s" % (len(ids), who, "" if len(ids) == 1 else "s",
+                                                    "-".join(str(i) for i in ids))
+                         for who, ids in by_name.items())
+        lines.append("  rebuilt this room's entry state: %s," % what)
+        lines.append("  and the trailer handles that name them -- without those the engine")
+        lines.append("  crashes on load (2.92c, 2.93)")
     return commit(s, path, a, lines,
                   lambda chk: None if chk.room == room else "room id did not take")
 
