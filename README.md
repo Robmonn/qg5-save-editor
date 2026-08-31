@@ -54,19 +54,20 @@ the current values alone.
 standing on Nob Hill right after the Erasmus' House scene, at the very start of the game):
 
 ```sh
-qg5save new newguy                        # newguy.QG5, ready to play
-qg5save new newguy as=Elsa                # ...as Elsa instead of the Hero (name is "Elsa" too)
+qg5save new newguy                        # newguy.QG5, ready to play as the Hero
+qg5save edit newguy set model=Elsa        # ...playing as Elsa instead (name becomes "Elsa" too)
 qg5save edit newguy set name=Valeria      # renaming is a separate, ordinary edit -- model stays Elsa
 ```
 
-`new` takes no `--` options of its own beyond the ones every command has (`--saves`, `--dry-run`,
-`-o`) — `as=WHO` is a trailing `KEY=VALUE` positional, the same shape as `set Strength=500`. An
-existing `newguy.QG5` is overwritten and kept as `newguy.QG5.bak`, exactly like any other edit —
-there is no separate `--force` flag to remember.
+`new` always starts from the Hero; picking a different character model is an ordinary `set model=`
+edit afterwards, the same as any other field. `new` takes no `--` options of its own beyond the ones
+every command has (`--saves`, `--dry-run`, `-o`). An existing `newguy.QG5` is overwritten and kept as
+`newguy.QG5.bak`, exactly like any other edit — there is no separate `--force` flag to remember.
 
-`as=` picks which of the three character models to play: `Hero` (the default), `Elsa`, or `Magnum`.
-All three are fully playable data, but only Elsa's move set was finished to match the Hero's —
-Magnum's is missing moves the other two have, so `new ... as=Magnum` warns that he plays the wrong
+`model=` accepts any character or monster model id, but only three are actually playable — `Hero`
+(the default), `Elsa`, and `Magnum` — the rest have no player-control animation set at all. All three
+playable ones are fully playable data, but only Elsa's move set was finished to match the Hero's —
+Magnum's is missing moves the other two have, so `set model=Magnum` warns that he plays the wrong
 animation for almost everything past the basics.
 
 The template is checked into `qg5/data/Blank_Save.QG5` and baked into the zipapp, the same way the

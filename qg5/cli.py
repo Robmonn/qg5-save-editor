@@ -44,14 +44,14 @@ PLAYABLE = {10: "Hero", 20: "Elsa", 25: "Magnum"}
 HELP = """qg5save - Quest for Glory V savegame editor
 
 USAGE
-  qg5save new  SAVE [as=WHO]          create a save                [as=Elsa | as=Magnum]
+  qg5save new  SAVE                   create a save, as the Hero
   qg5save edit SAVE <verb> [options]  change an existing save
   qg5save show SAVE                   show it                      [--json]
 
 EDIT VERBS  (qg5save edit SAVE <verb> ...)
   add    ITEM [xN]        add an item, by name or id
   remove ITEM             remove an item
-  set    FIELD=N          a stat, spell, flag, bank, purse, time or name
+  set    FIELD=N          a stat, spell, flag, bank, purse, model, time or name
   belt   SLOT ITEM        put an item on quick-use slot 0-8
   equip  SLOT ITEM        sword | shield | helmet | armour | amulet
   warp   ROOM             move the hero to another room, in bounds
@@ -63,12 +63,12 @@ OTHER
 
 EXAMPLES
   qg5save new newguy                          # a fresh save, not built from any existing one
-  qg5save new newguy as=Elsa                  # ...playing as Elsa instead of the Hero
+  qg5save edit newguy set model=Elsa          # ...playing as Elsa instead of the Hero
   qg5save edit newguy add "health potion" x100
   qg5save edit newguy add 101133 x5 --to "hydra chest"
   qg5save edit newguy set Strength=500 bank=5000
   qg5save edit newguy set fBankGateOpen
-  qg5save edit newguy set name=Elsa           # renaming is a separate, ordinary edit
+  qg5save edit newguy set name=Valeria        # renaming is a separate, ordinary edit
   qg5save show newguy                         # or `newguy show` -- SAVE may go either side
   qg5save ls                                  # the savegame names to use for SAVE
   qg5save find potion                         # the item, flag and room names to use
@@ -417,6 +417,14 @@ def cmd_set(a):
             nm = s.hero[16:32].split(b"\0")[0].decode("latin1", "replace")
             s.set_character(nm, mid)
             lines.append("  model = %d (%s)" % (mid, names.CHARS.get(mid, "?")))
+            if mid == 25:
+                lines.append("    note: Magnum's animation table was never finished to match the "
+                             "Hero's -- he plays the")
+                lines.append("    wrong animation for almost everything past the basics "
+                             "(FACTS.md, \"Elsa and Magnum...\")")
+            elif mid not in PLAYABLE:
+                lines.append("    note: %s has no player-control animation set at all -- only "
+                             "Hero, Elsa and Magnum do" % names.CHARS.get(mid, "?"))
         elif kind == "scale":
             mult = parse_scale(value)
             s.set_scale(mult * SCALE_NORMAL)
@@ -637,20 +645,6 @@ def cmd_new(a):
              "  House, at the very start of the game)"]
     if os.path.exists(path):
         lines.append("  overwriting the existing save (kept as .bak, same as any other edit)")
-
-    if a.character:
-        field, sep, value = a.character.partition("=")
-        if sep != "=" or field.strip().lower() != "as":
-            raise ResolveError("'%s' is not understood - the only thing `new` takes here is "
-                               "as=WHO, e.g. as=Elsa" % a.character)
-        mid = resolve.lookup(value, PLAYABLE, "playable character", "as=Hero | as=Elsa | as=Magnum")
-        s.set_character(PLAYABLE[mid], mid)
-        lines.append("  playing as %s (model %d)" % (PLAYABLE[mid], mid))
-        if mid == 25:
-            lines.append("    note: Magnum's animation table was never finished to match the "
-                         "Hero's -- he plays the")
-            lines.append("    wrong animation for almost everything past the basics (FACTS.md, "
-                         "\"Elsa and Magnum...\")")
     return commit(s, path, a, lines)
 
 
@@ -713,8 +707,6 @@ def build_parser():
 
     p = sub.add_parser("new", help="create a new save from the blank template")
     add_common(p)
-    p.add_argument("character", nargs="?", metavar="[as=WHO]",
-                   help="as=Elsa or as=Magnum -- default is the Hero")
     p.set_defaults(fn=cmd_new)
 
     # `edit` is itself a dispatcher: `qg5save edit SAVE <verb> ...` consumes SAVE here, then hands
