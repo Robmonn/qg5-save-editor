@@ -44,7 +44,7 @@ PLAYABLE = {10: "Hero", 20: "Elsa", 25: "Magnum"}
 HELP = """qg5save - Quest for Glory V savegame editor
 
 USAGE
-  qg5save new  SAVE                   create a save, as the Hero
+  qg5save new  SAVE [FIELD=N ...]     create a save, as the Hero      [same fields as `set`]
   qg5save edit SAVE <verb> [options]  change an existing save
   qg5save show SAVE                   show it                      [--json]
 
@@ -63,7 +63,7 @@ OTHER
 
 EXAMPLES
   qg5save new newguy                          # a fresh save, not built from any existing one
-  qg5save edit newguy set model=Elsa          # ...playing as Elsa instead of the Hero
+  qg5save new newguy model=Elsa Strength=500  # ...same, but playing as Elsa and set up already
   qg5save edit newguy add "health potion" x100
   qg5save edit newguy add 101133 x5 --to "hydra chest"
   qg5save edit newguy set Strength=500 bank=5000
@@ -367,10 +367,11 @@ def parse_scale(text):
     return n
 
 
-def cmd_set(a):
-    s, path = open_save(a)
-    lines, checks = [os.path.basename(path) + "  ->"], []
-    for spec in a.assignment:
+def apply_set(s, assignments):
+    """Apply FIELD=VALUE specs to an already-open `s`. Shared by `set` and `new`'s trailing
+    assignments, so a fresh save can be built and populated in one call.  -> (lines, checks)."""
+    lines, checks = [], []
+    for spec in assignments:
         field, _, value = spec.partition("=")
         kind, key = resolve_field(field)
 
@@ -442,6 +443,14 @@ def cmd_set(a):
             lines.append("    put a room into night without playing to it - but that has not "
                          "been checked in the running game yet.")
 
+    return lines, checks
+
+
+def cmd_set(a):
+    s, path = open_save(a)
+    lines = [os.path.basename(path) + "  ->"]
+    field_lines, checks = apply_set(s, a.assignment)
+    lines += field_lines
     if "stat" in checks and not a.no_heal:
         lines.append("  (health, stamina and mana refilled to match the new stats; --no-heal to"
                      " leave them)")
@@ -645,6 +654,15 @@ def cmd_new(a):
              "  House, at the very start of the game)"]
     if os.path.exists(path):
         lines.append("  overwriting the existing save (kept as .bak, same as any other edit)")
+
+    if a.assignment:
+        field_lines, checks = apply_set(s, a.assignment)
+        lines += field_lines
+        if "stat" in checks and not a.no_heal:
+            lines.append("  (health, stamina and mana refilled to match the new stats; "
+                         "--no-heal to leave them)")
+        if a.no_heal:
+            lines.append("  --no-heal: derived maxima updated, current values left alone")
     return commit(s, path, a, lines)
 
 
@@ -707,6 +725,11 @@ def build_parser():
 
     p = sub.add_parser("new", help="create a new save from the blank template")
     add_common(p)
+    p.add_argument("assignment", nargs="*", metavar="FIELD=VALUE",
+                   help="same as `edit SAVE set`, applied to the fresh save -- "
+                        "model=Elsa, Strength=500, bank=5000, ...")
+    p.add_argument("--no-heal", action="store_true",
+                   help="do not refill health/stamina/mana after a stat change")
     p.set_defaults(fn=cmd_new)
 
     # `edit` is itself a dispatcher: `qg5save edit SAVE <verb> ...` consumes SAVE here, then hands
