@@ -443,12 +443,15 @@ class Save:
         each object the template names under a fresh id (or reuses one already in the slot with
         the same model), and patches the handle to match.
 
-        Returns a list of (name, id) for the objects installed, [] if the room needs no entry
-        state, or None if there was nothing to do.
+        Returns a list of (name, id) for the objects installed, `[]` if the room has an entry
+        template that names **no** objects (room 762: its trailer is a monster roster and the
+        roster is empty -- the trailer still gets written), or `None` if the room needs no entry
+        state at all, which is every room but four.  Callers must tell `[]` from `None`: the first
+        wrote a trailer and the second did not.
         """
         entry = _names.room_entry(room_id)
         if entry is None:
-            return []
+            return None
 
         t = bytearray(self.tail)
         off = self._trailer_off()

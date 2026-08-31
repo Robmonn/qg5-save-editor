@@ -415,31 +415,32 @@ def cmd_equip(a):
                   lambda chk: None if chk.equipped[k] == sid else "equipment slot did not take")
 
 
-# The combat encounter maps -- **762 alone**, and only because nobody has captured one yet.
+# The combat encounter maps.  **Empty** -- all seven are built now, and the set is kept only for
+# the history, which is the most instructive thing in this file (SOLVED-GAMEPLAY.md 2.93).
 #
-# The game's random fights are fought on reusable outdoor maps, and the two branches of the family
-# record themselves in a savegame completely differently (SOLVED-GAMEPLAY.md 2.93):
+# It began as all seven geometry rooms, on two loads and five guesses.  Nineteen more loads later:
 #
-#   inland 700-703   a save names the *logical* room instead -- 704 "Combat Inland East" and its
-#                    siblings, which ship no geometry and borrow one of these.  The trailer is 4
-#                    bytes and holds no handles, so a `warp` into 700-703 needs nothing built and
-#                    all four LOAD.
-#   shore 760-762    a save names the geometry room **directly**, and its trailer is a 16-slot u32
-#                    handle array naming the monsters standing in the room.  A built save with
-#                    someone else's trailer names objects it does not contain -- the room-200
-#                    fault of 2.92c exactly -- and crashes.
+#   inland 700-703   a save never names these at all -- it names the *logical* room 704-707, which
+#                    ships no geometry and borrows one.  Their trailer is 4 bytes with no handles,
+#                    so a warp into one needs nothing built, and all four always loaded.  They were
+#                    refused for a year on family resemblance alone.
+#   shore 760-762    a save names the geometry room DIRECTLY, and its trailer is 64 bytes = a
+#                    16-slot u32 handle array of the object ids of the monsters in the room, zero
+#                    in every byte past the handles.  A built save carrying someone else's trailer
+#                    names objects it does not contain -- 2.92c's dangling handle, four at a time
+#                    instead of one -- which is the whole of what "the combat maps crash" ever was.
 #
-# So `install_room_entry` is the fix here too, and it now has templates: `room_760.QG5` (4 Bearmen,
-# handles at 0/4/8/12) and `room_761.QG5` (2 Dragonlings, handles at 0/4), both engine-written from
-# real random encounters while walking the world map.  760 and 761 are therefore built rather than
-# refused, like room 200 before them.
+# `install_room_entry` builds all three shore rooms.  760 and 761 have templates scanned out of
+# real encounters; 762 has never had one occur, and gets an **empty** 64-byte trailer, which is
+# measured rather than assumed: `CM13_762_empty` loads and plays normally.
 #
-# 762 stays refused because no shore encounter has yet occurred there -- it is not known to be
-# different, only uncaptured.  One engine-written save in room 762 and `gen_qg5save_data.py` bakes
-# its template like the other two, at which point this set is empty.  Do NOT guess a template from
-# 760's or 761's: the handle count differs per encounter (4 vs 2) and the monsters differ too
-# (Bearman vs Dragonling), so there is nothing to extrapolate from.
-COMBAT_MAPS = {762}
+# What must NOT be done is borrow a neighbour's roster into a room it was not authored for.  That
+# is measured too, and it is worse than useless: `CM14_762_dragonlings` (761's pair, fresh ids,
+# consistent handles) loads, but the Dragonlings fly vertically out through the sky and never
+# return and the hero's movement speed goes wildly wrong; `CM15_762_bearmen` (760's four) crashes
+# outright.  The monster records are room-specific.  If a 762 encounter is ever captured,
+# `gen_qg5save_data.py` will scan it and this room stops being the empty-roster case.
+COMBAT_MAPS = set()
 
 # Rooms a save may not name at all.  **Empty** - room 200 Town Square was the only member, and
 # the reason it crashed is now known and fixed rather than avoided (SOLVED-GAMEPLAY.md 2.92c).
@@ -475,19 +476,13 @@ def cmd_warp(a):
         raise ResolveError(
             "room %d (%s) crashes the game when a save names it."
             % (room, names.room(room)))
-    if room in COMBAT_MAPS:
-        raise ResolveError(
-            "room %d (%s) has never been captured in a savegame, so there is no template for\n"
-            "  the monsters its trailer has to name, and a save built without them crashes on\n"
-            "  load (the room-200 fault, 2.92c).  Its two siblings 760 and 761 ARE supported --\n"
-            "  walk the world map until a random encounter drops you on this one, save there,\n"
-            "  and `validate/gen_qg5save_data.py` will bake it in too."
-            % (room, names.room(room)))
-
     v, ang, reg = s.warp(room)
     lines = ["%s  ->  %s (room %d)" % (os.path.basename(path), names.room(room), room),
              "  at (%.2f, %.2f, %.2f) facing %.3f rad, region %d" % (v[0], v[1], v[2], ang, reg)]
-    if s.installed:
+    if s.installed == []:
+        lines.append("  wrote this room's own trailer, an empty 16-slot monster roster -- no shore")
+        lines.append("  encounter has ever been captured here, and an empty one loads (2.93f)")
+    elif s.installed:
         by_name = collections.OrderedDict()
         for who, oid in s.installed:
             by_name.setdefault(who, []).append(oid)
