@@ -14,9 +14,12 @@ for every item, not just the thirteen the corpus happens to attest, and the wind
 folds duplicate rows of the same item into one icon.  The thirteen were a sampling artefact: they
 are what a player accumulates in bulk, not a class of item.
 
-The default is therefore `stacked` for everything -- one record with a count, which is what the
-engine writes for the items it does bulk up, and which the window renders identically to the long
-form anyway.  `--separate` still writes one record per copy for anyone who wants the old shape.
+The default is therefore `stacked` for everything -- one record with a count.  That is not merely
+accepted but *idiomatic*: 2.83d loaded the control save back into the engine and it wrote the seven
+items out as counted records itself, folding 50 rows in container 0 down to 14 with the same 253
+items.  So `--separate` is cosmetic and temporary for the hero's own inventory -- the engine folds
+those rows back at its next save.  In a **chest** it survives: the fold is scoped to container 0,
+and the world's containers came through the same round trip with their duplicate rows intact.
 
 `names.STACKABLE` survives as **provenance, not policy**: item id -> the largest stack an
 engine-written save is known to hold, which `find` prints and which is worth keeping because it is
