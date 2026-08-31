@@ -482,6 +482,18 @@ def cmd_warp(a):
                 "  been captured from real shore encounters.  They just cannot be warped into."
                 % rid)
     room = resolve.lookup(a.room, names.ROOMS, "room", "qg5save find --rooms silmaria")
+    # The name table and the room table disagree in both directions, so being named is not proof a
+    # room exists.  707 "Combat Inland North" and 900 "Map" are in the exe's name table but have no
+    # slot in its u16[133] room table, which is the authority -- the engine linear-scans that and
+    # throws QG::BadRoomNumber on a miss (2.46).  A save naming one would not merely be odd, it
+    # would be unloadable, so this outranks the missing-RGD message below.
+    if names.slot(room) is None:
+        raise ResolveError(
+            "room %d (%s) is named in the exe's name table but has no slot in its room table,\n"
+            "  which is the authority on which rooms exist.  The engine linear-scans that table\n"
+            "  and throws QG::BadRoomNumber when it misses, so a save naming this room could not\n"
+            "  be loaded at all.  It is a name for a room that was never finished."
+            % (room, names.room(room)))
     if names.placement(room) is None:
         raise ResolveError("room %d (%s) ships no RGD, so it has no arrival point and the hero\n"
                            "  cannot be safely placed there" % (room, names.room(room)))
