@@ -502,8 +502,12 @@ def cmd_warp(a):
             "room %d (%s) crashes the game when a save names it."
             % (room, names.room(room)))
     v, ang, reg = s.warp(room)
+    idx, source = names.placement_source(room)
     lines = ["%s  ->  %s (room %d)" % (os.path.basename(path), names.room(room), room),
-             "  at (%.2f, %.2f, %.2f) facing %.3f rad, region %d" % (v[0], v[1], v[2], ang, reg)]
+             "  at (%.2f, %.2f, %.2f) facing %.3f rad, region %d" % (v[0], v[1], v[2], ang, reg),
+             "  placement %d, %s" % (idx, "a doorway the exit graph names" if source == "door"
+                                     else "an ordinary floor point -- no exit names this\n"
+                                          "  room, so this is placement 0, not a verified doorway")]
     if s.installed == []:
         lines.append("  wrote this room's own trailer, an empty 16-slot monster roster -- no shore")
         lines.append("  encounter has ever been captured here, and an empty one loads (2.93f)")
