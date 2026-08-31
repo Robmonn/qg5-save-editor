@@ -36,6 +36,7 @@ def summary(s):
         "character": hero_name,
         "class": s.char_class(),
         "model": {"id": model, "name": names.CHARS.get(model, "?")},
+        "scale": struct.unpack_from("<f", s.hero, fmt.HERO_SCALE)[0],
         "room": {"id": s.room, "name": names.room(s.room)},
         "day": day, "time": hhmm,
         "purse": s.purse(),

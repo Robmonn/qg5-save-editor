@@ -299,6 +299,8 @@ def resolve_field(text):
         return "name", None
     if low in ("model", "appearance"):
         return "model", None
+    if low in ("scale", "size", "height"):
+        return "scale", None
     if low in ("day",):
         return "day", None
     if low in ("time", "clock", "hour"):
@@ -317,7 +319,7 @@ def resolve_field(text):
     return "flag", resolve.lookup(
         text, flags, "field",
         "qg5save find %s   (fields are the 16 stats, 29 spells, 727 flags, "
-        "gold, purse, name, model, day, time)" % text.split()[0])
+        "gold, purse, name, model, scale, day, time)" % text.split()[0])
 
 
 def parse_clock(text):
@@ -396,6 +398,12 @@ def cmd_set(a):
             nm = s.hero[16:32].split(b"\0")[0].decode("latin1", "replace")
             s.set_character(nm, mid)
             lines.append("  model = %d (%s)" % (mid, names.CHARS.get(mid, "?")))
+        elif kind == "scale":
+            if not value:
+                raise ResolveError("scale needs a value, e.g. scale=0.166 (double size)")
+            factor = float(value)
+            s.set_scale(factor)
+            lines.append("  scale = %g   (ordinary human size is 0.0833, 1/12)" % factor)
         elif kind == "day":
             struct.pack_into("<I", s.engine, ENGINE_DAY, int(value))
             lines.append("  day = %s" % value)

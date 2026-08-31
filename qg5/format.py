@@ -73,6 +73,8 @@ ENGINE_DAY   = 116       # u32, starts at 1
 HERO_REGION  = 72        # u32  index into the room's RGD region array
 HERO_POS     = 80        # 3 x f32  world x, y, z (z drifts - the hero settles onto the point)
 HERO_ORIENT  = 92        # f32  facing, radians, same convention as the placement angle
+HERO_SCALE   = 104       # f32  0.0833333358 = 1/12 in all 40 corpus saves (2.34c); the model has
+                         # no fixed scale of its own, so this is what actually resizes the hero
 
 # Player-blob layout, from QfG5.exe's own clamp and derived-stat routines.
 # 0x465520 clamps 16 u32 at +0x08 and 29 u32 at +0x1B4, both to 400; 0x465570 then computes the
@@ -536,6 +538,10 @@ class Save:
         raw = name.encode("latin1")[:15]
         self.hero[16:16 + 16] = raw + b"\0" * (16 - len(raw))
         struct.pack_into("<I", self.hero, 76, model_id)
+
+    def set_scale(self, scale):
+        """Set the hero's scale at hero+104 (2.34c). 0.0833333358 = 1/12 is the ordinary size."""
+        struct.pack_into("<f", self.hero, HERO_SCALE, scale)
 
     # --- writer ---
     def to_bytes(self):
