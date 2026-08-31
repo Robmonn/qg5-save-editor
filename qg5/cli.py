@@ -468,6 +468,19 @@ UNENTERABLE = set()
 
 def cmd_warp(a):
     s, path = open_save(a)
+    # The exe's room table has 132 entries and its *name* table only 116, so a real room can have
+    # no name -- 765-767, the shoreline rooms that borrow another's geometry, are the case that
+    # matters.  Engine saves name 766 and 767 with their own monster rosters (2.93g), so the
+    # resolver's generic "no room has id 766" would be flatly untrue.  Say what is actually wrong.
+    if str(a.room).strip().isdigit():
+        rid = int(str(a.room).strip())
+        if rid not in names.ROOMS and names.slot(rid) is not None:
+            raise ResolveError(
+                "room %d exists -- the engine's room table has a slot for it -- but it is unnamed\n"
+                "  and ships no files of its own, so it borrows another room's geometry and has no\n"
+                "  arrival point to place the hero on.  Savegames DO name these: 766 and 767 have\n"
+                "  been captured from real shore encounters.  They just cannot be warped into."
+                % rid)
     room = resolve.lookup(a.room, names.ROOMS, "room", "qg5save find --rooms silmaria")
     if names.placement(room) is None:
         raise ResolveError("room %d (%s) ships no RGD, so it has no arrival point and the hero\n"

@@ -68,9 +68,18 @@ def room_entry(room_id):
     `{"trailer": bytes, "objects": [{"handle": off, "slot": n, "type": 0, "payload": bytes}]}`.
 
     Almost every room needs none: a room's trailer is read but never validated, so a `warp` that
-    leaves the source room's behind loads fine.  Room 200 Town Square is the one room in the
-    corpus whose trailer holds an **object handle** - the id of the `Guard` its DLL spawns - and
-    a save naming an object it does not contain crashes the engine (SOLVED-GAMEPLAY.md 2.92c).
+    leaves the source room's behind loads fine.  Six rooms are the exception, in two families:
+
+      200         Town Square, whose 92-byte trailer holds ONE handle at offset 24 - the `Guard`
+                  its DLL spawns - among other room state (SOLVED-GAMEPLAY.md 2.92c).
+      760-767     the shoreline combat rooms, whose trailer is 64 bytes = a 16-slot u32 array of
+                  the object ids of the monsters standing in the room, filled from the front and
+                  zero in every remaining byte (2.93d, 2.93g).  Attested for 760, 761, 766 and
+                  767; 762's is empty because no encounter has been captured there and an empty
+                  roster is measured to load.
+
+    In both families a save naming an object it does not contain crashes the engine on load, which
+    is the whole reason this table exists.
     """
     global _room_entry
     if _room_entry is None:
@@ -84,6 +93,11 @@ def room_entry(room_id):
                              "payload": bytes.fromhex(o["payload"])} for o in e["objects"]],
             }
     return _room_entry.get(room_id)
+
+
+def _room_entry_ids():
+    room_entry(0)                                   # force the lazy load
+    return set(_room_entry)
 
 
 _placements = None
