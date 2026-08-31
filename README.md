@@ -34,13 +34,13 @@ one call are fine, and `--dry-run` previews any of them without writing.
 
 | Field | Example | Notes |
 |---|---|---|
-| any of the 16 stats and skills | `Strength=500` | 500 is the practical ceiling, 550 for your class's own ability and skill — the tool warns above that, because the engine re-derives an over-high stat downward on your first attack |
+| any of the 16 stats and skills | `Strength=500` | 500 is the practical ceiling, 550 if it's your class's own specialisation — the tool warns above that, because the engine re-derives an over-high stat downward on your first attack |
 | any of the 29 spells | `"Zap Spell"=300` | 400 is a live clamp: a higher level is knocked back when the save loads |
 | any of the 727 story flags | `fBankGateOpen`, `fDidTrap=off` | bare name turns it on; `=off`/`=0`/`=no` turns it off |
 | `bank` | `bank=5000` | the bank balance |
 | `purse` | `purse=900` | coin in hand |
-| `name` | `name=Elsa` | the character's display name (free text, not tied to which model you are) |
-| `model` | `model=Elsa` | which character model you are: `Hero`, `Elsa`, or `Magnum` |
+| `name` | `name=Valeria` | the character's display name (free text, not tied to which model you are) |
+| `model` | `model=Elsa` | which character/monster you render as; only `Hero`, `Elsa` and `Magnum` are playable — anything else warns that it has no player-control animations |
 | `scale` | `scale=2x` | the character's size as a multiple of normal: `scale=1` (normal), `scale=2x`/`scale=200%` (double), `scale=.5` (half) |
 | `day` | `day=5` | the calendar day |
 | `time` | `time=23:00` | time of day |
@@ -60,19 +60,19 @@ qg5save edit newguy set name=Valeria            # renaming is a separate, ordina
 ```
 
 `new SAVE` optionally takes a trailing `set FIELD=VALUE ...` — the same verb, spelled the same way,
-as `edit SAVE set` — for any stat, spell, flag, `bank`, `purse`, `name`, `model`, `scale`, `day` or
-`time`, applied to the fresh save before it is written. So a save built for a particular test doesn't
-need a `new` immediately followed by a separate `edit ... set`. With no `set`, `new` just writes the
-Hero, unmodified. `new` takes no other `--` options beyond the ones every command has (`--saves`,
-`--dry-run`, `-o`, and `--no-heal` same as `edit SAVE set`) — see the note on flag ordering below.
-An existing `newguy.QG5` is overwritten and kept as `newguy.QG5.bak`, exactly like any other edit —
-there is no separate `--force` flag to remember.
+as `edit SAVE set` — applying any of the fields from the table above to the fresh save before it is
+written. So a save built for a particular test doesn't need a `new` immediately followed by a
+separate `edit ... set`. With no `set`, `new` just writes the Hero, unmodified. `new` takes no other
+`--` options beyond the ones every command has (`--saves`, `--dry-run`, `-o`, and `--no-heal` same as
+`edit SAVE set`) — see the note on flag ordering below. An existing `newguy.QG5` is overwritten and
+kept as `newguy.QG5.bak`, exactly like any other edit — there is no separate `--force` flag to
+remember.
 
-`model=` accepts any character or monster model id, but only three are actually playable — `Hero`
-(the default), `Elsa`, and `Magnum` — the rest have no player-control animation set at all. All three
-playable ones are fully playable data, but only Elsa's move set was finished to match the Hero's —
-Magnum's is missing moves the other two have, so `set model=Magnum` warns that he plays the wrong
-animation for almost everything past the basics.
+`model=` accepts any character or monster model id, but only `Hero` (the default), `Elsa` and
+`Magnum` are playable — every other id has no player-control animation set at all, and `set model=`
+warns when you pick one. Of those three, only Elsa's move set was finished to match the Hero's —
+Magnum is missing moves the other two have, so `set model=Magnum` warns separately that he plays the
+wrong animation for almost everything past the basics.
 
 The template is checked into `qg5/data/Blank_Save.QG5` and baked into the zipapp, the same way the
 name tables are, so `new` works without the game installed.
