@@ -18,7 +18,7 @@ Safety, since this writes to files the game reads:
   * after writing, the file is re-read and the change confirmed, and the backup is restored if
     the confirmation fails.  The tool reports what actually happened, not what it intended.
 """
-import os, sys, re, shutil, argparse, struct, collections
+import os, sys, re, shutil, argparse, struct, collections, pkgutil
 
 from . import names, inventory as inv, report, resolve
 from .format import (Save, STAT_NAMES, EQUIP_SLOTS, ENGINE_GOLD, ENGINE_DAY, ENGINE_CLOCK,
@@ -40,6 +40,7 @@ COMMANDS
   SAVE warp   ROOM        move the hero to another room, in bounds
   SAVE undo               restore the .bak this tool wrote
   SAVE edit   --flags     every change above in one long-form command
+  SAVE new                create SAVE from the blank template   [--character NAME]
   ls                      list savegames
   find   TEXT             look up an item, flag, room or spell name
 
@@ -49,6 +50,7 @@ EXAMPLES
   qg5save SAVE set Strength=500 gold=5000
   qg5save SAVE set fBankGateOpen
   qg5save SAVE                              # same as `SAVE show`
+  qg5save newguy new --character Elsa       # a fresh save, not built from any existing one
   qg5save ls                                # the savegame names to use for SAVE
   qg5save find potion                       # the item, flag and room names to use
 
@@ -560,6 +562,60 @@ def cmd_find(a):
     return 0
 
 
+#: The starting point for `new`: a Thief, standing on Nob Hill right after the Erasmus' House
+#: scene, at the very start of the game.  Bundled as package data (like the name tables) so it
+#: ships inside the zipapp and `new` works on a machine that has never had the game installed.
+def _blank_template():
+    data = pkgutil.get_data("qg5", "data/Blank_Save.QG5")
+    if not data:
+        raise ResolveError("no blank-save template is bundled with this build")
+    return data
+
+
+def cmd_new(a):
+    path = a.out or resolve.new_save_path(a.save, a.saves)
+    if os.path.exists(path) and not a.force:
+        raise ResolveError(
+            "%s already exists - use --force to overwrite it, or pick a different name"
+            % os.path.basename(path))
+
+    lines = ["%s  ->  new save from the blank template (Thief, Nob Hill, right after Erasmus'"
+             % os.path.basename(path),
+             "  House, at the very start of the game)"]
+    if a.character:
+        lines.append("  character name = %s" % a.character)
+    if a.dry_run:
+        for line in lines:
+            print(line)
+        print("  --dry-run: nothing written")
+        return 0
+
+    template = _blank_template()
+    out_dir = os.path.dirname(os.path.abspath(path))
+    os.makedirs(out_dir, exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(template)
+
+    if a.character:
+        s = Save(path)
+        model = struct.unpack_from("<I", s.hero, 76)[0]
+        s.set_character(a.character, model)
+        s.write(path)
+
+    try:
+        check = Save(path)
+        if check.to_bytes() != check.data:
+            raise ValueError("does not survive a parse/rewrite unchanged")
+    except Exception as e:                              # noqa: BLE001
+        os.remove(path)
+        raise ResolveError("the written file did not come out right, so it was not left behind: %s" % e)
+
+    for line in lines:
+        print(line)
+    print("  wrote %s (%d bytes)" % (os.path.basename(path), os.path.getsize(path)))
+    return 0
+
+
 def cmd_undo(a):
     path = resolve.save_path(a.save, a.saves)
     bak = path + ".bak"
@@ -728,6 +784,12 @@ def build_parser():
     p.add_argument("--containers", action="store_true")
     p.set_defaults(fn=cmd_find)
 
+    p = sub.add_parser("new", help="create a new save from the blank template")
+    add_common(p)
+    p.add_argument("--character", metavar="NAME", help="set the character's name")
+    p.add_argument("--force", action="store_true", help="overwrite an existing save")
+    p.set_defaults(fn=cmd_new)
+
     p = sub.add_parser("undo", help="restore the .bak")
     p.add_argument("save")
     p.add_argument("--saves", default=default_saves(), metavar="DIR")
@@ -757,7 +819,8 @@ def build_parser():
 
 
 #: Every subcommand name, used to tell a command apart from a savegame name in argv.
-COMMANDS = ("ls", "show", "add", "remove", "set", "belt", "equip", "warp", "find", "undo", "edit")
+COMMANDS = ("ls", "show", "add", "remove", "set", "belt", "equip", "warp", "find", "undo", "edit",
+            "new")
 
 
 def reorder(argv):

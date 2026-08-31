@@ -8,6 +8,7 @@ qg5save mysave set Strength=500 gold=5000
 qg5save mysave set time=23:00
 qg5save mysave warp "Arena Grounds"
 qg5save mysave show
+qg5save newguy new --character Elsa
 ```
 
 `mysave` is the savegame to edit — either a bare save name (resolved against your save folder, see
@@ -37,6 +38,20 @@ one call are fine, and `--dry-run` previews any of them without writing.
 
 Changing a stat refills health, stamina and mana to match the new maxima; pass `--no-heal` to leave
 the current values alone.
+
+## Creating a save from nothing
+
+`new` doesn't need an existing save to start from — it writes a bundled blank template (a Thief,
+standing on Nob Hill right after the Erasmus' House scene, at the very start of the game):
+
+```sh
+qg5save newguy new                        # newguy.QG5, ready to play
+qg5save newguy new --character Elsa       # ...with a different character name
+qg5save newguy new --force                # overwrite an existing newguy.QG5
+```
+
+The template is checked into `qg5/data/Blank_Save.QG5` and baked into the zipapp, the same way the
+name tables are, so `new` works without the game installed.
 
 ### `time=`, and what it is for
 
@@ -117,6 +132,7 @@ qg5save                         # full help
 | `qg5/report.py` | `show`, and `show --json` |
 | `qg5/cli.py` | the commands and the hand-written short help |
 | `qg5/data/*.json` | **checked in**: names, and every room's arrival points |
+| `qg5/data/Blank_Save.QG5` | **checked in**: the blank template `new` starts from |
 | `build.py` | builds `dist/qg5save` |
 | `tests/` | the test suite |
 

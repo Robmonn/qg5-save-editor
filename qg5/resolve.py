@@ -128,3 +128,14 @@ def save_path(text, saves_dir):
     if near:
         msg += "\n  did you mean:  " + "   ".join(near)
     raise ResolveError(msg + "\n  try: qg5save ls")
+
+
+def new_save_path(text, saves_dir):
+    """Resolve a bare name (or a path) to the `.QG5` location a *new* save should be written to.
+
+    Unlike `save_path`, this never looks at what already exists in `saves_dir` -- there is nothing
+    to disambiguate yet, only a name to place.
+    """
+    if os.path.sep in text or text.lower().endswith(".qg5"):
+        return text if text.lower().endswith(".qg5") else text + ".QG5"
+    return os.path.join(saves_dir, text + ".QG5")

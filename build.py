@@ -29,7 +29,7 @@ def sources():
     out = [os.path.join(HERE, "build.py")]
     for root, _dirs, files in os.walk(PKG):
         for f in sorted(files):
-            if f.endswith((".py", ".json")):
+            if f.endswith((".py", ".json", ".QG5")):
                 out.append(os.path.join(root, f))
     return sorted(out)
 
@@ -42,7 +42,7 @@ def is_stale(target=DIST):
 
 
 def build(target=DIST):
-    for need in ("data/names.json", "data/placements.json"):
+    for need in ("data/names.json", "data/placements.json", "data/Blank_Save.QG5"):
         if not os.path.exists(os.path.join(PKG, need)):
             raise SystemExit("missing %s - this should be part of the checkout" % need)
     os.makedirs(os.path.dirname(target), exist_ok=True)
