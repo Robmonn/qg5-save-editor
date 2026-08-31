@@ -685,13 +685,20 @@ class Parser(argparse.ArgumentParser):
         return HELP + "\n"
 
 
-def add_common(p, save=True):
+def add_common(p, save=True, override=False):
+    """override=True gives --saves/--dry-run/-o each a SUPPRESS default instead of a real one, so
+    this parser's copy is absent from its own parsed namespace unless the user actually typed it
+    here -- letting it sit alongside another parser's own add_common() (e.g. `new`'s outer parser
+    and its nested `set`) without one's default silently overwriting what the other already read."""
     if save:
         p.add_argument("save", help="savegame name, without .QG5, or a path")
-    p.add_argument("--saves", default=default_saves(), metavar="DIR",
-                   help="where savegames live (default: the game's Saved Games)")
-    p.add_argument("--dry-run", action="store_true", help="report the change, write nothing")
+    p.add_argument("--saves", default=argparse.SUPPRESS if override else default_saves(),
+                   metavar="DIR", help="where savegames live (default: the game's Saved Games)")
+    p.add_argument("--dry-run", action="store_true",
+                   default=argparse.SUPPRESS if override else False,
+                   help="report the change, write nothing")
     p.add_argument("-o", "--out", metavar="FILE",
+                   default=argparse.SUPPRESS if override else None,
                    help="write here instead of editing SAVE in place")
 
 
@@ -725,12 +732,20 @@ def build_parser():
 
     # `new SAVE [set FIELD=VALUE ...]` -- `set` is an optional nested verb, same shape as
     # `edit SAVE set ...`, purely for the two to read the same rather than `new` taking a bare
-    # trailing FIELD=VALUE list of its own.  Unset defaults live on `p` so a plain `new SAVE`
-    # (no `set`) still works; `p_newset`'s own parsed values override them when `set` is used.
+    # trailing FIELD=VALUE list of its own.  Unlike `edit`'s verbs (below), `--saves`/`--dry-run`/
+    # `-o` live on *both* `p` and `p_newset` here, because a plain `new SAVE` with no `set` at all
+    # is a normal path with no verb parser to carry them -- so `p` must keep its own copy.
+    # `add_common(..., override=True)` on `p_newset` is what keeps that from clobbering: its three
+    # flags default to SUPPRESS, so they're simply absent from `set`'s own parsed namespace unless
+    # actually typed after `set`, and only then do they overwrite what `p` already read.  That
+    # makes the flags legal either before or after `set`, unlike `edit`'s verbs which only take
+    # them after.  Unset defaults for `assignment`/`no_heal` live on `p` so a plain `new SAVE`
+    # still works; `p_newset`'s own parsed values override them when `set` is used.
     p = sub.add_parser("new", help="create a new save from the blank template")
     add_common(p)
     new_sub = p.add_subparsers(dest="newcmd", parser_class=argparse.ArgumentParser)
     p_newset = new_sub.add_parser("set", help="also set fields on the new save, same as `edit SAVE set`")
+    add_common(p_newset, save=False, override=True)
     p_newset.add_argument("assignment", nargs="+", metavar="FIELD=VALUE",
                           help="Strength=500, model=Elsa, bank=5000, ...")
     p_newset.add_argument("--no-heal", action="store_true",

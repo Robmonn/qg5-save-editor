@@ -148,10 +148,11 @@ qg5save                         # full help
 `--saves`, `--dry-run` and `-o` belong to the innermost command and must come after it: `qg5save
 edit mysave add rock --saves ~/my-saves` works, `qg5save edit mysave --saves ~/my-saves add rock`
 does not (`edit`'s own parser doesn't define them, precisely so a value typed there can never be
-silently overridden by the `add`/`set`/... parser's own default for the same flag). `new` is the
-one exception: since `set` there is optional rather than one of several required verbs, those three
-flags stay on `new` itself and go **before** `set`, not after it —
-`qg5save new mysave --saves ~/my-saves set Strength=500`.
+silently overridden by the `add`/`set`/... parser's own default for the same flag). `new` is more
+relaxed about it, since its `set` is optional rather than one of several required verbs — a plain
+`new SAVE` with no `set` at all still needs these three flags to live somewhere. Both
+`qg5save new mysave --saves ~/my-saves set Strength=500` and
+`qg5save new mysave set Strength=500 --saves ~/my-saves` work; put them wherever reads best.
 
 ## What's here
 
