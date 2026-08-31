@@ -8,7 +8,8 @@ points against the corpus in the game's `Saved Games/`:
 
   1. An object record with data size 0 is 4 bytes total (the size word alone) - the `type`
      and `id` words are NOT written.  The notes' "unless object data size is zero" clause
-     covers all three fields, not just the payload.
+     covers all three fields, not just the payload.  These size-0 records are not padding:
+     they are the engine's **live-room marker** (2.92c-i), and `warp` moves them.
   2. The player blob's obfuscation is a *running* XOR applied forwards over the buffer, so
      the inverse is `plain[i] = stored[i] ^ stored[i-1]`, not a backward carry.  Getting this
      wrong smears every one-byte change across the whole blob.
@@ -177,6 +178,7 @@ class Save:
         if d[:10] != MAGIC:
             raise ValueError(f"{path}: not a QG5 save")
         self.sections = []
+        self.installed = []          # objects `warp` had to add for the destination room (2.92c)
         try:
             self._parse()
         except (struct.error, IndexError) as e:
@@ -372,6 +374,108 @@ class Save:
         struct.pack_into("<f", self.hero, HERO_ORIENT, orient)
         struct.pack_into("<I", self.hero, HERO_REGION, region)
 
+    def live_room_slot(self):
+        """-> the object slot that currently holds size-0 records, or None if no slot does.
+
+        The engine writes these for the room it has loaded, and frees them on leaving, so in a
+        save the game wrote itself this is always the slot of the room the hero is standing in:
+        **84 of 84** engine-written saves in the corpus, against **0 of 28** built by this editor
+        before the fix in `move_live_room` (WIP-GAMEPLAY.md 2.92c-i).
+        """
+        for i, room in enumerate(self.objects):
+            if any(typ is None for typ, _oid, _payload in room):
+                return i
+        return None
+
+    def move_live_room(self, room_id):
+        """Move the size-0 object records into `room_id`'s slot - the live-room marker (2.92c-i).
+
+        Setting the room id alone leaves them in the slot of the room the save was really taken
+        in, which is what every editor-built save did until now.  This is a **fidelity fix, not a
+        crash fix**: a save that says it is in room 200 while its marker still says room 420 is
+        internally inconsistent with all 84 engine-written saves in the corpus, but the marker is
+        demonstrably NOT what crashes a built room-200 save.  Measured in the real engine:
+
+            crashing save + the marker in the right slot   ->  still CRASHES  (TS_G1, TS_G2)
+            crashing save + one missing NPC record,
+                            marker left stale               ->  LOADS         (TS_G3)
+
+        A stale marker is survivable in most rooms anyway (TEST11 into 230, shop_before into 310
+        and four FX probes all load with one).  See 2.92c for what the room-200 crash actually is.
+
+        Returns (from_slot, to_slot, n_records), or None if the save has no marker to move.
+        """
+        dest = _names.slot(room_id)
+        if dest is None:
+            raise ValueError("room %d has no object slot - the engine's room table does not "
+                             "know it" % room_id)
+        src = self.live_room_slot()
+        if src is None:
+            return None
+        moved = [r for r in self.objects[src] if r[0] is None]
+        if src == dest:
+            return (src, dest, len(moved))
+        self.objects[src] = [r for r in self.objects[src] if r[0] is not None]
+        self.objects[dest] = self.objects[dest] + moved
+        return (src, dest, len(moved))
+
+    def _trailer_off(self):
+        """Offset within `self.tail` of the trailer - the room's own block, sized by the room."""
+        return MAP_OFF + 4 + self.map_len + 8
+
+    def install_room_entry(self, room_id):
+        """Rebuild the room state a built save has to carry, for the rooms that need one (2.92c).
+
+        Almost no room does.  A trailer is read but never validated, so a `warp` that leaves the
+        source room's behind loads everywhere the corpus can attest - except room 200 Town
+        Square, whose 92-byte trailer holds an **object handle** at offset 24: the id of the
+        `Guard` its DLL spawns.  A save that names an object it does not contain crashes the
+        engine on load, which is why every room-200 save this editor built crashed for five
+        rounds of testing.  Measured in the real engine, changing one thing at a time:
+
+            the guard record under id 572, trailer naming 572   ->  LOADS
+            the same record under id 571, trailer naming 572    ->  CRASHES
+            the same record under id 571, trailer naming 571    ->  LOADS
+            the guard at 572, trailer naming a nonexistent 999  ->  CRASHES
+
+        So the id is not magic and the record need not be the original: the **handle and the
+        object have to agree**, and any free id will do.  This writes the room's trailer, adds
+        each object the template names under a fresh id (or reuses one already in the slot with
+        the same model), and patches the handle to match.
+
+        Returns a list of (name, id) for the objects installed, [] if the room needs no entry
+        state, or None if there was nothing to do.
+        """
+        entry = _names.room_entry(room_id)
+        if entry is None:
+            return []
+
+        t = bytearray(self.tail)
+        off = self._trailer_off()
+        trailer = bytearray(entry["trailer"])
+        used = {oid for room in self.objects for _typ, oid, _p in room if oid is not None}
+        installed = []
+
+        for spec in entry["objects"]:
+            slot, payload = spec["slot"], spec["payload"]
+            model = struct.unpack_from("<I", payload, len(payload) - 36)[0]
+            oid = None
+            for typ, existing, p in self.objects[slot]:                 # already there?
+                if typ == spec["type"] and len(p) >= 36 and \
+                        struct.unpack_from("<I", p, len(p) - 36)[0] == model:
+                    oid = existing
+                    break
+            if oid is None:
+                oid = max(used) + 1
+                used.add(oid)
+                self.objects[slot] = self.objects[slot] + [(spec["type"], oid, payload)]
+                self.obj_total = max(self.obj_total, oid + 1)
+            struct.pack_into("<I", trailer, spec["handle"], oid)
+            installed.append((_names.CHARS.get(model, "model %d" % model), oid))
+
+        self.tail = bytes(t[:off]) + bytes(trailer)
+        return installed
+
     def warp(self, room_id):
         """Move the hero to another room, landing him on that room's own default RGD arrival point.
 
@@ -383,6 +487,15 @@ class Save:
         id alone is NOT enough and strands the hero out of bounds - that is what TEST7 and TEST8
         did in the real engine (2.26d).
 
+        It also moves the **live-room marker** - the size-0 object records - into the destination
+        room's slot, which every engine-written save does and no editor-built save did before
+        (2.92c-i).  That is fidelity, not a fix for any known crash; see `move_live_room`.
+
+        And it rebuilds the destination room's own entry state where the room needs one - today
+        that is room 200 Town Square alone, whose trailer holds a handle to an NPC that has to
+        exist in the file.  See `install_room_entry`; the objects it added are left on
+        `self.installed` for the caller to report.
+
         The table is baked into the package ahead of time, so this needs no extracted corpus.
         """
         pl = _names.placement(room_id)
@@ -392,6 +505,8 @@ class Save:
         x, y, z, angle, region = pl
         self.set_room(room_id)
         self.set_position(x, y, z, angle, region)
+        self.move_live_room(room_id)
+        self.installed = self.install_room_entry(room_id)
         return ((x, y, z), angle, region)
 
     def set_belt(self, slot, sprite_id):

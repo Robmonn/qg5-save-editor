@@ -426,25 +426,28 @@ def cmd_equip(a):
 # map, loaded fine.  So it is the encounter, not the arrival point.
 COMBAT_MAPS = {700, 701, 702, 703, 760, 761, 762}
 
-# Room 200 "Town Square" refuses a restored save too, and not for the combat-map reason -- it is an
-# ordinary walkable city room with its own ROM, RGD and DLL, reached on foot from Nob Hill and Low
-# Town.  Measured, four loads, varying both the source save and the arrival point:
+# Rooms a save may not name at all.  **Empty** - room 200 Town Square was the only member, and
+# the reason it crashed is now known and fixed rather than avoided (WIP-GAMEPLAY.md 2.92c).
 #
-#   Blank_Save   (room 420) -> 200, placement 0             crash
-#   Blank_Save   (room 420) -> 220, placement 0             LOADS   <- the control
-#   THF1_Stealth (room 220) -> 200, placement 0             crash
-#   THF1_Stealth (room 220) -> 200, placement 39            crash
+# The history is worth keeping, because it is a trap any future refusal should be tested against.
+# Room 200 is an ordinary walkable city room with its own ROM, RGD and DLL, and eight rounds of
+# testing said it was cursed: warping in crashed from two different source saves, on placement 0
+# and on its real HUD-verified door (placement 39), with the real 92-byte trailer copied in
+# byte-for-byte, with every `fRite*` flag forced on, and with the live-room marker relocated.  The
+# cause was none of those.  Room 200's trailer holds an **object handle** at offset 24 - the id of
+# the `Guard` its DLL spawns - and a save that names an object it does not contain crashes on
+# load.  `Save.install_room_entry` now writes the trailer and the object together, so the room
+# needs no refusal.  Measured, one variable at a time:
 #
-# Placement 39 is not a guess: it reproduces a debug-HUD capture of the engine walking 220 -> 200 to
-# 0.0001 in position and angle, region 1128 exactly (validate/rgd_placements.py HUD_DOORS).  So the
-# arrival point is not the cause, and neither is the source save -- which also means the fix below
-# (warp now uses a room's real doorway placement, not always index 0) does not and cannot unblock
-# this room; it stays refused on its own.
+#   guard record id 572, trailer names 572   ->  LOADS
+#   same record  id 571, trailer names 572   ->  crash
+#   same record  id 571, trailer names 571   ->  LOADS      <- what the editor now writes
+#   guard at 572, trailer names 999          ->  crash
 #
-# The corpus says the same thing first, as it did for the combat maps: **no savegame names room
-# 200** -- not one of the 91, including everything the engine wrote during real play -- while its
-# three neighbours 210/220/230 hold 31 between them.
-UNENTERABLE = {200}
+# The corpus had said "no savegame names room 200" (0 of 91, against 31 in its three neighbours),
+# which read as evidence the room was unenterable.  It was not: it is a hub nobody happens to save
+# in, and the absence proved nothing.  Weigh a corpus absence accordingly next time.
+UNENTERABLE = set()
 
 
 def cmd_warp(a):
@@ -455,12 +458,7 @@ def cmd_warp(a):
                            "  cannot be safely placed there" % (room, names.room(room)))
     if room in UNENTERABLE:
         raise ResolveError(
-            "room %d (%s) crashes the game when a save names it, measured across four loads\n"
-            "  with two different source saves and two different arrival points -- including the\n"
-            "  one the engine itself uses walking in from Nob Hill (placement 39, HUD-verified).\n"
-            "  No savegame in the corpus names it either, while its neighbours hold 31 between\n"
-            "  them.  The cause is not known; it is not the arrival point and not the save.\n"
-            "  Walk in from Nob Hill or Low Town instead, and save once you are there."
+            "room %d (%s) crashes the game when a save names it."
             % (room, names.room(room)))
     if room in COMBAT_MAPS:
         raise ResolveError(
@@ -474,6 +472,10 @@ def cmd_warp(a):
     v, ang, reg = s.warp(room)
     lines = ["%s  ->  %s (room %d)" % (os.path.basename(path), names.room(room), room),
              "  at (%.2f, %.2f, %.2f) facing %.3f rad, region %d" % (v[0], v[1], v[2], ang, reg)]
+    for who, oid in s.installed:
+        lines.append("  rebuilt this room's entry state: %s as object %d, and the trailer handle\n"
+                     "  that names it -- without it the engine crashes on load (2.92c)"
+                     % (who, oid))
     return commit(s, path, a, lines,
                   lambda chk: None if chk.room == room else "room id did not take")
 

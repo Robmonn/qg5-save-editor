@@ -3,11 +3,16 @@
 These tables are generated ahead of time, from the game's own data files, and checked in as
 `data/names.json` -- so the editor can name an item on a machine that has never seen the game.
 
+`data/room_entry.json` is the third: the trailer bytes and object records a built save has to
+carry for the handful of rooms that need them (room 200 today), so `warp` can rebuild both halves
+of a room's entry state together rather than stranding a handle with nothing on the end of it.
+
 `data/placements.json` is baked the same way: it is what lets `warp` put the hero on a real
 arrival point without needing the game's extracted room files at runtime. A room can define
-several arrival points -- one per exit that leads into it -- but only its default one (placement
-0, what the debug HUD confirms a fresh start actually lands on) is baked; `warp` never needs to
-put the hero anywhere else.
+several arrival points -- one per exit that leads into it -- and the one baked is the placement
+index some real incoming door actually names in the exit graph, falling back to placement 0 only
+for the rooms no exit points at (WIP-GAMEPLAY.md 2.92; placement 0 is a doorway in only a few
+rooms, so the older "always index 0" rule was wrong for 38 of 111).
 """
 import json, pkgutil
 
@@ -39,6 +44,11 @@ CHARS = {int(k): v for k, v in _names["chars"].items()}
 #: room id -> name.
 ROOMS = {int(k): v for k, v in _names["rooms"].items()}
 
+#: room id -> the savegame object slot that room owns (its index in the engine's 133-entry room
+#: table).  Slot 1 is room 200 Town Square; slot 0 is a sentinel no room uses.  `warp` needs this
+#: to move the live-room marker with the hero -- see `Save.warp` and WIP-GAMEPLAY.md 2.92c-i.
+SLOTS = {int(k): v for k, v in _names["slots"].items()}
+
 #: item id -> largest stack amount seen.  Derived from real saves, not asserted: these are the
 #: items the engine itself is known to store as one record with a count.
 STACKABLE = {int(k): v for k, v in _names["stackable"].items()}
@@ -48,6 +58,33 @@ SPELL_IDS = [i for i in sorted(ITEMS) if 101500 <= i <= 101528]
 
 #: the 8 paladin-ability sprite ids.
 ABILITY_IDS = [i for i in sorted(ITEMS) if 101600 <= i <= 101607]
+
+_room_entry = None
+
+
+def room_entry(room_id):
+    """-> the room state a built save has to carry for `room_id`, or None if it needs none.
+
+    `{"trailer": bytes, "objects": [{"handle": off, "slot": n, "type": 0, "payload": bytes}]}`.
+
+    Almost every room needs none: a room's trailer is read but never validated, so a `warp` that
+    leaves the source room's behind loads fine.  Room 200 Town Square is the one room in the
+    corpus whose trailer holds an **object handle** - the id of the `Guard` its DLL spawns - and
+    a save naming an object it does not contain crashes the engine (WIP-GAMEPLAY.md 2.92c).
+    """
+    global _room_entry
+    if _room_entry is None:
+        raw = _load("room_entry.json")
+        _room_entry = {}
+        for rid, e in raw.items():
+            _room_entry[int(rid)] = {
+                "trailer": bytes.fromhex(e["trailer"]),
+                "source": e["source"],
+                "objects": [{"handle": o["handle"], "slot": o["slot"], "type": o["type"],
+                             "payload": bytes.fromhex(o["payload"])} for o in e["objects"]],
+            }
+    return _room_entry.get(room_id)
+
 
 _placements = None
 
@@ -62,6 +99,11 @@ def placement(room_id):
         _placements = _load("placements.json")
     row = _placements.get(str(room_id))
     return tuple(row) if row is not None else None
+
+
+def slot(room_id):
+    """-> the objects-section slot a room owns, or None for a room id the engine does not know."""
+    return SLOTS.get(room_id)
 
 
 def flag_bits(engine_state):
