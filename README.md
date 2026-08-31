@@ -55,8 +55,8 @@ standing on Nob Hill right after the Erasmus' House scene, at the very start of 
 
 ```sh
 qg5save new newguy                        # newguy.QG5, ready to play
-qg5save new newguy as=Elsa                # ...as Elsa instead of the Hero
-qg5save edit newguy set name=Elsa         # renaming the character is a separate, ordinary edit
+qg5save new newguy as=Elsa                # ...as Elsa instead of the Hero (name is "Elsa" too)
+qg5save edit newguy set name=Valeria      # renaming is a separate, ordinary edit -- model stays Elsa
 ```
 
 `new` takes no `--` options of its own beyond the ones every command has (`--saves`, `--dry-run`,
