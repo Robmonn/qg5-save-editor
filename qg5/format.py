@@ -75,6 +75,7 @@ HERO_POS     = 80        # 3 x f32  world x, y, z (z drifts - the hero settles o
 HERO_ORIENT  = 92        # f32  facing, radians, same convention as the placement angle
 HERO_SCALE   = 104       # f32  0.0833333358 = 1/12 in all 40 corpus saves (2.34c); the model has
                          # no fixed scale of its own, so this is what actually resizes the hero
+SCALE_NORMAL = 1.0 / 12.0  # the raw value corresponding to "1x", ordinary human size
 
 # Player-blob layout, from QfG5.exe's own clamp and derived-stat routines.
 # 0x465520 clamps 16 u32 at +0x08 and 29 u32 at +0x1B4, both to 400; 0x465570 then computes the

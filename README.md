@@ -40,7 +40,7 @@ one call are fine, and `--dry-run` previews any of them without writing.
 | `gold`, `purse` | `gold=5000 purse=900` | bank balance and coin in hand |
 | `name` | `name=Elsa` | the character's display name (free text, not tied to which model you are) |
 | `model` | `model=Elsa` | which character model you are: `Hero`, `Elsa`, or `Magnum` |
-| `scale` | `scale=0.166` | the character's size; ordinary human size is `0.0833` (1/12) |
+| `scale` | `scale=2x` | the character's size as a multiple of normal: `scale=1` (normal), `scale=2x`/`scale=200%` (double), `scale=.5` (half) |
 | `day` | `day=5` | the calendar day |
 | `time` | `time=23:00` | time of day |
 

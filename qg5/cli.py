@@ -29,7 +29,7 @@ import os, sys, re, shutil, argparse, struct, collections, pkgutil
 
 from . import names, inventory as inv, report, resolve
 from .format import (Save, STAT_NAMES, EQUIP_SLOTS, ENGINE_GOLD, ENGINE_DAY, ENGINE_CLOCK,
-                     SPELL_MAX, STAT_CEILING_SPECIAL, stat_ceiling)
+                     SPELL_MAX, STAT_CEILING_SPECIAL, stat_ceiling, SCALE_NORMAL)
 from .resolve import ResolveError
 
 #: The three character models the game's own move-set data actually supports playably: Elsa's
@@ -348,6 +348,25 @@ def parse_clock(text):
     raise ResolveError("time wants HH:MM (or 11pm, or a second count), not %r" % text)
 
 
+def parse_scale(text):
+    """`1`, `2x`, `0.5`, `.5` or `150%` -> a multiplier of normal human size (1.0 = normal)."""
+    t = (text or "").strip().lower()
+    if not t:
+        raise ResolveError("scale needs a value, e.g. scale=1 (normal), scale=2x (double), "
+                            "scale=150%")
+    pct = t.endswith("%")
+    core = t[:-1] if pct else (t[:-1] if t.endswith("x") else t)
+    try:
+        n = float(core)
+    except ValueError:
+        raise ResolveError("scale wants a number, optionally with %% or x, not %r" % text)
+    if pct:
+        n /= 100.0
+    if n <= 0:
+        raise ResolveError("scale must be positive: %r" % text)
+    return n
+
+
 def cmd_set(a):
     s, path = open_save(a)
     lines, checks = [os.path.basename(path) + "  ->"], []
@@ -399,11 +418,9 @@ def cmd_set(a):
             s.set_character(nm, mid)
             lines.append("  model = %d (%s)" % (mid, names.CHARS.get(mid, "?")))
         elif kind == "scale":
-            if not value:
-                raise ResolveError("scale needs a value, e.g. scale=0.166 (double size)")
-            factor = float(value)
-            s.set_scale(factor)
-            lines.append("  scale = %g   (ordinary human size is 0.0833, 1/12)" % factor)
+            mult = parse_scale(value)
+            s.set_scale(mult * SCALE_NORMAL)
+            lines.append("  scale = %gx   (normal human size)" % mult)
         elif kind == "day":
             struct.pack_into("<I", s.engine, ENGINE_DAY, int(value))
             lines.append("  day = %s" % value)
