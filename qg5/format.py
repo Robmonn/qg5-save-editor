@@ -136,6 +136,16 @@ STAT_NAMES = ["Strength", "Intelligence", "Agility", "Vitality", "Luck", "Honor"
 BLOB_CLASS    = 0x160   # class bitmask in the low nibble (2.39b); the engine dispatches on
                         # (blob[0x160] & 0xF) at 0x4653E0 to pick a starting-minimum table
 CLASS_BITS    = [(1, "Fighter"), (2, "Wizard"), (4, "Thief"), (8, "Paladin")]
+CLASS_TABLE   = dict(CLASS_BITS)   # {bit: name}, for resolve.lookup
+
+
+def class_name(bits):
+    """-> the class name(s) for a raw class-nibble bitmask (0-15): `Save.char_class()`'s own
+    reading, factored out so `set class=` can preview a value before writing it."""
+    names = [n for bit, n in CLASS_BITS if bits & bit]
+    if not names:
+        return "Classless" if bits == 0 else "?%x" % bits
+    return "+".join(names)
 
 BLOB_STATS2   = 0x2DC   # 16 u32, mirrors BLOB_STATS
 BLOB_DERIVED2 = 0x31C   # health, stamina, mana - mirrors 0x48 / 0x50 / 0x54
@@ -620,11 +630,13 @@ class Save:
         17 of 17 engine-written saves; the hacked Elsa/Magnum saves carry junk above the nibble
         and two of them have lost the bit as well, so report what is there rather than guessing.
         """
-        nib = self.blob[BLOB_CLASS] & 0xF
-        names = [n for bit, n in CLASS_BITS if nib & bit]
-        if not names:
-            return "Classless" if nib == 0 else "?%x" % nib
-        return "+".join(names) if len(names) > 1 else names[0]
+        return class_name(self.blob[BLOB_CLASS] & 0xF)
+
+    def set_class(self, bits):
+        """Set the class bitmask nibble at blob+0x160 (2.39b). 1 Fighter, 2 Wizard, 4 Thief,
+        8 Paladin, 0 Classless; the upper nibble is zeroed rather than preserved, since it carries
+        no known meaning and every engine-written save has it clean (2.39b)."""
+        self.blob[BLOB_CLASS] = bits & 0xF
 
     def derived(self):
         return {n: struct.unpack_from("<I", self.blob, o)[0] for n, o in

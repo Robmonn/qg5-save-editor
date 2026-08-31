@@ -29,7 +29,8 @@ import os, sys, re, shutil, argparse, struct, collections, pkgutil
 
 from . import names, inventory as inv, report, resolve
 from .format import (Save, STAT_NAMES, EQUIP_SLOTS, ENGINE_GOLD, ENGINE_DAY, ENGINE_CLOCK,
-                     SPELL_MAX, STAT_CEILING_SPECIAL, stat_ceiling, SCALE_NORMAL)
+                     SPELL_MAX, STAT_CEILING_SPECIAL, stat_ceiling, SCALE_NORMAL,
+                     CLASS_TABLE, class_name)
 from .resolve import ResolveError
 
 #: The three character models the game's own move-set data actually supports playably: Elsa's
@@ -51,7 +52,7 @@ USAGE
 EDIT VERBS  (qg5save edit SAVE <verb> ...)
   add    ITEM [xN]        add an item, by name or id
   remove ITEM             remove an item
-  set    FIELD=N          a stat, spell, flag, bank, purse, model, time or name
+  set    FIELD=N          a stat, spell, flag, bank, purse, model, class, time or name
   belt   SLOT ITEM        put an item on quick-use slot 0-8
   equip  SLOT ITEM        sword | shield | helmet | armour | amulet
   warp   ROOM             move the hero to another room, in bounds
@@ -301,6 +302,8 @@ def resolve_field(text):
         return "model", None
     if low in ("scale", "size", "height"):
         return "scale", None
+    if low in ("class", "job"):
+        return "class", None
     if low in ("day",):
         return "day", None
     if low in ("time", "clock", "hour"):
@@ -319,7 +322,7 @@ def resolve_field(text):
     return "flag", resolve.lookup(
         text, flags, "field",
         "qg5save find %s   (fields are the 16 stats, 29 spells, 727 flags, "
-        "bank, purse, name, model, scale, day, time)" % text.split()[0])
+        "bank, purse, name, model, scale, class, day, time)" % text.split()[0])
 
 
 def parse_clock(text):
@@ -365,6 +368,24 @@ def parse_scale(text):
     if n <= 0:
         raise ResolveError("scale must be positive: %r" % text)
     return n
+
+
+def parse_class(text):
+    """`Fighter`, `Wizard`, `Thief`, `Paladin`, `Classless`, or a `+`-joined combination of the
+    four (the shape a hacked/multi-class save carries, 2.39b) -> the raw bitmask nibble (0-15)."""
+    t = (text or "").strip()
+    if not t:
+        raise ResolveError("class needs a value, e.g. class=Wizard")
+    if t.lower() in ("classless", "none"):
+        return 0
+    bits = 0
+    for part in t.split("+"):
+        name = part.strip()
+        if not name:
+            raise ResolveError("%r is not a class -- Fighter, Wizard, Thief, Paladin or "
+                               "Classless" % text)
+        bits |= resolve.lookup(name, CLASS_TABLE, "class")
+    return bits
 
 
 def apply_set(s, assignments):
@@ -430,6 +451,24 @@ def apply_set(s, assignments):
             mult = parse_scale(value)
             s.set_scale(mult * SCALE_NORMAL)
             lines.append("  scale = %gx   (normal human size)" % mult)
+        elif kind == "class":
+            bits = parse_class(value)
+            s.set_class(bits)
+            lines.append("  class = %s (nibble %d)" % (class_name(bits), bits))
+            if bits not in (1, 2, 4, 8):
+                lines.append("    note: %s isn't one of the four single-bit classes -- the "
+                             "engine's own class dispatch"
+                             % ("Classless" if bits == 0 else "that combination"))
+                lines.append("    (2.39b) only cleanly recognises Fighter/Wizard/Thief/Paladin "
+                             "alone")
+            if bits & 8:
+                lines.append("    note: Paladins have a live Honor floor of 345 in this exe "
+                             "(2.39b)")
+            lines.append("    note: the class-specific stat/spell floors run on an in-game "
+                         "character-change event,")
+            lines.append("    not on load (2.39d) -- set stats/spells directly if you want them "
+                         "raised too, and treat")
+            lines.append("    any inventory class-restriction as unverified in the running game.")
         elif kind == "day":
             struct.pack_into("<I", s.engine, ENGINE_DAY, int(value))
             lines.append("  day = %s" % value)
@@ -789,7 +828,7 @@ def build_parser():
                    help="container name, index, or 'all' (default: the hero's inventory)")
     p.set_defaults(fn=cmd_remove)
 
-    p = edit_sub.add_parser("set", help="set a stat, spell, flag, bank, purse, time or name")
+    p = edit_sub.add_parser("set", help="set a stat, spell, flag, bank, purse, class, time or name")
     add_common(p, save=False)
     p.add_argument("assignment", nargs="+", metavar="FIELD=VALUE",
                    help="Strength=500, 'Zap Spell'=200, bank=5000, time=23:00, "

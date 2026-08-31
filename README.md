@@ -43,6 +43,7 @@ one call are fine, and `--dry-run` previews any of them without writing.
 | `name` | `name=Valeria` | the character's display name (free text, not tied to which model you are) |
 | `model` | `model=Elsa` | which character/monster you render as; only `Hero`, `Elsa` and `Magnum` are playable — anything else warns that it has no player-control animations |
 | `scale` | `scale=2x` | the character's size as a multiple of normal: `scale=1` (normal), `scale=2x`/`scale=200%` (double), `scale=.5` (half) |
+| `class` | `class=Wizard` | `Fighter`, `Wizard`, `Thief`, `Paladin` or `Classless`; sets which class's stat/spell floors and Honor rules apply — see below |
 | `day` | `day=5` | the calendar day |
 | `time` | `time=23:00` | time of day |
 
@@ -74,6 +75,16 @@ remember.
 warns when you pick one. Of those three, only Elsa's move set was finished to match the Hero's —
 Magnum is missing moves the other two have, so `set model=Magnum` warns separately that he plays the
 wrong animation for almost everything past the basics.
+
+`class=` takes `Fighter`, `Wizard`, `Thief`, `Paladin`, `Classless`, or a `+`-joined combination of
+the four (`class=Fighter+Paladin`) — the shape a hacked or multi-class save carries; the engine's own
+class dispatch only cleanly recognises one class at a time, and `set class=` warns when you give it
+anything else. Class governs the practice ceiling table above, a Paladin-only Honor floor of 345, and
+which starting stat/spell minimums the engine applies — but only **on an in-game character-change
+event**, not on load, so writing this field alone will not retroactively raise your stats or spells
+to the new class's minimums; `set` those directly if you want that too. Whether the engine treats any
+already-held class-specific items differently after the switch hasn't been checked in the running
+game.
 
 The template is checked into `qg5/data/Blank_Save.QG5` and baked into the zipapp, the same way the
 name tables are, so `new` works without the game installed.
