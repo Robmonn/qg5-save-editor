@@ -8,7 +8,7 @@ qg5save mysave set Strength=500 gold=5000
 qg5save mysave set time=23:00
 qg5save mysave warp "Arena Grounds"
 qg5save mysave show
-qg5save newguy new --character Elsa
+qg5save newguy new
 ```
 
 `mysave` is the savegame to edit — either a bare save name (resolved against your save folder, see
@@ -46,9 +46,12 @@ standing on Nob Hill right after the Erasmus' House scene, at the very start of 
 
 ```sh
 qg5save newguy new                        # newguy.QG5, ready to play
-qg5save newguy new --character Elsa       # ...with a different character name
-qg5save newguy new --force                # overwrite an existing newguy.QG5
+qg5save newguy set name=Elsa              # rename the character, same as any other save
 ```
+
+`new` takes no options of its own beyond the ones every command has (`--saves`, `--dry-run`,
+`-o`). An existing `newguy.QG5` is overwritten and kept as `newguy.QG5.bak`, exactly like any other
+edit — there is no separate `--force` flag to remember.
 
 The template is checked into `qg5/data/Blank_Save.QG5` and baked into the zipapp, the same way the
 name tables are, so `new` works without the game installed.
