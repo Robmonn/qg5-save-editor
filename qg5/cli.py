@@ -415,16 +415,37 @@ def cmd_equip(a):
                   lambda chk: None if chk.equipped[k] == sid else "equipment slot did not take")
 
 
-# The combat encounter maps.  These carry full geometry and a valid arrival point, so every
-# structural check passes -- and the game still crashes on load, because the engine only ever
-# enters them through the world-map encounter system, with the encounter set up first.  A save
-# never names one: across 81 savegames the twelve combat saves all record 704 "Combat Inland
-# East", a *logical* room that ships no RGD of its own and borrows 700's geometry.
+# The combat encounter maps -- the **shoreline** three only.
 #
-# Measured, not guessed.  Warping into 760 crashed on load; so did 761, whose arrival point names
-# an ordinary region -- while 440, which shares 760's odd region-0 arrival but is not a combat
-# map, loaded fine.  So it is the encounter, not the arrival point.
-COMBAT_MAPS = {700, 701, 702, 703, 760, 761, 762}
+# The game's random fights are fought on reusable outdoor maps that a save never names directly: it
+# names a *logical* room (704 "Combat Inland East" and its siblings), which ships no geometry of its
+# own and borrows one of these.  Every combat save in the corpus, 14 of 14, is in room 704.
+#
+# The refusal used to cover 700-703 as well, on the strength of loading 760 and 761 and assuming
+# the family behaved alike.  It does not.  Measured, one room per save, all plain warps carrying no
+# encounter state at all (SOLVED-GAMEPLAY.md 2.93):
+#
+#   700, 701, 702, 703  Generic Combat Inland 1-4     ->  LOAD
+#   760, 761, 762       Generic Combat Shoreline 1-3  ->  crash
+#
+# and 704 with its room id changed to 700, encounter and all, loads too.  So the engine does not
+# refuse "a combat map"; the inland four are ordinary rooms as far as a savegame is concerned.
+#
+# Three things separate the halves, and none of them is the arrival point -- `placement()` returns
+# index 0 for all seven, so the loading saves used the same point the crashing ones did:
+#
+#   * the savegame's own map state groups them.  Its 14-record encounter-map pool at map+1516 reads
+#     group 1 = {700, 701, 702, 703}, group 2 = {760, 761, 762}, group 3 = {795, 805, 806},
+#     group 4 = {790, 800, 801} -- the split is in the data, not invented here.
+#   * the inland maps' logical rooms are real: 704-707 are named in the exe's room table and one of
+#     them is in 14 savegames.  The shoreline maps' logical rooms, 765-767, are unnamed slots that
+#     ship no resources of any kind.  Nothing in the shipped game ever enters a shore encounter.
+#   * the live-room marker is NOT it: 761 crashes both with the marker in its own slot and with it
+#     left stale (2.93 round 2), so this is not a repeat of 2.92c-i.
+#
+# What the shoreline rooms actually want on load is unknown; the next step is a crash address, and
+# they reproduce reliably from `CM8`/`CM9`/`CM10` in `$GAME/Saved Games/`.
+COMBAT_MAPS = {760, 761, 762}
 
 # Rooms a save may not name at all.  **Empty** - room 200 Town Square was the only member, and
 # the reason it crashed is now known and fixed rather than avoided (SOLVED-GAMEPLAY.md 2.92c).
@@ -462,13 +483,15 @@ def cmd_warp(a):
             % (room, names.room(room)))
     if room in COMBAT_MAPS:
         raise ResolveError(
-            "room %d (%s) is a combat encounter map, and the game crashes on loading a save\n"
-            "  that names one -- measured, for this room's family.  The engine only enters these\n"
-            "  through a world-map encounter, which a restored save has not set up.\n"
-            "  A save records the encounter instead: every combat save in the corpus is in room\n"
-            "  704 'Combat Inland East', which ships no map of its own.\n"
-            "  To get into a fight, load a save the game itself made in one."
+            "room %d (%s) is a shoreline combat map, and the game crashes on loading a save\n"
+            "  that names one -- measured for all three, 760, 761 and 762.  Nothing in the\n"
+            "  shipped game ever enters them: their logical rooms 765-767 are unnamed slots with\n"
+            "  no resources, unlike the inland maps' 704-707.  Why they refuse is not yet known.\n"
+            "  The inland maps 700-703 are NOT refused -- those load, and 700 is the one to use\n"
+            "  if you want a fight map.  To get into an actual fight, load a save the game itself\n"
+            "  made in one."
             % (room, names.room(room)))
+
     v, ang, reg = s.warp(room)
     lines = ["%s  ->  %s (room %d)" % (os.path.basename(path), names.room(room), room),
              "  at (%.2f, %.2f, %.2f) facing %.3f rad, region %d" % (v[0], v[1], v[2], ang, reg)]
