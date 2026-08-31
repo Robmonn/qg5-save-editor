@@ -12,11 +12,18 @@ that someone who has never read this repository can drive the tool from `--help`
 Safety, since this writes to files the game reads:
 
   * edits are in place, and the previous contents are kept as `SAVE.QG5.bak` (an existing backup
-    rotates to `.bak.1` rather than being overwritten), so `undo` is always available;
+    rotates to `.bak.1` rather than being overwritten), so `edit SAVE undo` is always available;
   * a save is parsed and re-serialised before anything is changed, and refused if the round trip
     is not byte-identical - an incomplete parse would silently drop the bytes it did not model;
   * after writing, the file is re-read and the change confirmed, and the backup is restored if
     the confirmation fails.  The tool reports what actually happened, not what it intended.
+
+Two top-level branches: `new` creates a save, `edit` changes an existing one -- `qg5save new ...`
+or `qg5save edit ...`, always spelled out, never inferred from a bare verb.  `edit`'s own verb
+(add/remove/set/belt/equip/warp/undo) nests one level inside it, via a second `add_subparsers` on
+the `edit` sub-parser, so `qg5save edit SAVE add ...` parses as edit -> save -> add -> its own args
+-- all levels share one `argparse.Namespace`, so `cmd_add` etc. read `a.save`/`a.saves` exactly as
+before and never need to know they are nested.
 """
 import os, sys, re, shutil, argparse, struct, collections, pkgutil
 
@@ -37,36 +44,37 @@ PLAYABLE = {10: "Hero", 20: "Elsa", 25: "Magnum"}
 HELP = """qg5save - Quest for Glory V savegame editor
 
 USAGE
-  qg5save SAVE <command> [options]        SAVE is a savegame name, without .QG5, or a path
+  qg5save new  SAVE [as=WHO]          create a save                [as=Elsa | as=Magnum]
+  qg5save edit SAVE <verb> [options]  change an existing save
+  qg5save SAVE                        show it                      [--json]
 
-COMMANDS
-  SAVE show               character sheet, inventory, flags        [--json]
-  SAVE add    ITEM [xN]   add an item, by name or id
-  SAVE remove ITEM        remove an item
-  SAVE set    FIELD=N     a stat, spell, flag, gold, purse, time or name
-  SAVE belt   SLOT ITEM   put an item on quick-use slot 0-8
-  SAVE equip  SLOT ITEM   sword | shield | helmet | armour | amulet
-  SAVE warp   ROOM        move the hero to another room, in bounds
-  SAVE undo               restore the .bak this tool wrote
-  SAVE edit   --flags     every change above in one long-form command
-  SAVE new    [as=WHO]     create SAVE from the blank template   [as=Elsa | as=Magnum]
+EDIT VERBS  (qg5save edit SAVE <verb> ...)
+  add    ITEM [xN]        add an item, by name or id
+  remove ITEM             remove an item
+  set    FIELD=N          a stat, spell, flag, gold, purse, time or name
+  belt   SLOT ITEM        put an item on quick-use slot 0-8
+  equip  SLOT ITEM        sword | shield | helmet | armour | amulet
+  warp   ROOM             move the hero to another room, in bounds
+  undo                    restore the .bak this tool wrote
+
+OTHER
   ls                      list savegames
   find   TEXT             look up an item, flag, room or spell name
 
 EXAMPLES
-  qg5save SAVE add "health potion" x100
-  qg5save SAVE add 101133 x5 --to "hydra chest"
-  qg5save SAVE set Strength=500 gold=5000
-  qg5save SAVE set fBankGateOpen
-  qg5save SAVE                              # same as `SAVE show`
-  qg5save newguy new                        # a fresh save, not built from any existing one
-  qg5save newguy new as=Elsa                # ...playing as Elsa instead of the Hero
-  qg5save newguy set name=Elsa              # renaming the character is a separate, ordinary edit
-  qg5save ls                                # the savegame names to use for SAVE
-  qg5save find potion                       # the item, flag and room names to use
+  qg5save new newguy                          # a fresh save, not built from any existing one
+  qg5save new newguy as=Elsa                  # ...playing as Elsa instead of the Hero
+  qg5save edit newguy add "health potion" x100
+  qg5save edit newguy add 101133 x5 --to "hydra chest"
+  qg5save edit newguy set Strength=500 gold=5000
+  qg5save edit newguy set fBankGateOpen
+  qg5save edit newguy set name=Elsa           # renaming is a separate, ordinary edit
+  qg5save newguy                              # same as `newguy show`
+  qg5save ls                                  # the savegame names to use for SAVE
+  qg5save find potion                         # the item, flag and room names to use
 
 Edits SAVE in place and keeps SAVE.QG5.bak. Use --dry-run to preview.
-`qg5save SAVE <command> --help` for one command's full options."""
+`qg5save edit SAVE <verb> --help` for one verb's full options."""
 
 
 #: The install layout to look for when nothing points at one explicitly.
@@ -633,70 +641,6 @@ def cmd_undo(a):
     return 0
 
 
-def cmd_edit(a):
-    """The long-form command: every change in one invocation, for scripts and for habit."""
-    s, path = open_save(a)
-    lines = [os.path.basename(path) + "  ->"]
-    mode = inv.STACKED if a.stacked else inv.SEPARATE if a.separate else inv.AUTO
-    place = place_id(a.to)
-
-    for spec in a.add_item or []:
-        text, count = (spec.rsplit(":", 1) + [None])[:2] if ":" in spec else (spec, None)
-        sid = item_id(text)
-        n = int(count) if count else (a.count or 1)
-        check_count(n, a.force)
-        r, each, why = inv.add(s, sid, n, place, mode)
-        lines.append("  + %d x %s in %s (%s)"
-                     % (n, names.item(sid), names.place(place),
-                        "one record of %d" % each if r == 1 else "%d records" % r))
-    for spec in a.remove_item or []:
-        sid = item_id(spec)
-        n = inv.remove(s, sid, None if (a.frm or "").lower() == "all" else place)
-        lines.append("  - %d %s record(s)" % (n, names.item(sid)))
-    for spec in a.stat or []:
-        k, _, v = spec.rpartition("=")
-        s.set_stat(STAT_NAMES[resolve.lookup(k, {i: n for i, n in enumerate(STAT_NAMES)}, "stat")],
-                   int(v))
-        lines.append("  %s = %s" % (k, v))
-    for spec in a.spell or []:
-        k, _, v = spec.rpartition("=")
-        sp = {i: names.ITEMS[i] for i in names.SPELL_IDS}
-        s.set_spell(names.ITEMS[resolve.lookup(k, sp, "spell")], int(v))
-        lines.append("  %s = %s" % (k, v))
-    for spec in a.flag or []:
-        k, _, v = spec.partition("=")
-        i = resolve.lookup(k, {j: n for j, n in enumerate(names.FLAGS)}, "flag")
-        on = v.strip().lower() not in ("0", "off", "false", "no")
-        s.set_flag(names.FLAGS[i], on)
-        lines.append("  flag %s %s" % (names.FLAGS[i], "set" if on else "cleared"))
-    for spec in a.belt or []:
-        slot, _, it = spec.partition("=")
-        sid = 0 if it.lower() in ("none", "clear", "-", "0", "") else item_id(it)
-        s.set_belt(int(slot), sid)
-        lines.append("  belt %s = %s" % (slot, names.item(sid)))
-    for spec in a.equip or []:
-        slot, _, it = spec.partition("=")
-        k = resolve.lookup(slot, {i: n for i, n in enumerate(EQUIP_SLOTS)}, "equipment slot")
-        s.equipped[k] = 0 if it.lower() in ("none", "clear", "-", "0", "") else item_id(it)
-        lines.append("  %s = %s" % (EQUIP_SLOTS[k], names.item(s.equipped[k])))
-    if a.gold is not None:
-        s.set_gold(a.gold); lines.append("  bank = %d" % a.gold)
-    if a.purse is not None:
-        s.set_purse(a.purse); lines.append("  purse = %d" % a.purse)
-    if a.warp:
-        rid = resolve.lookup(a.warp, names.ROOMS, "room")
-        v, ang, reg = s.warp(rid)
-        lines.append("  warped to %s (room %d) at (%.2f, %.2f, %.2f)"
-                     % (names.room(rid), rid, v[0], v[1], v[2]))
-    if a.character:
-        nm, _, model = a.character.partition(":")
-        s.set_character(nm, int(model) if model else struct.unpack_from("<I", s.hero, 76)[0])
-        lines.append("  character = %s" % nm)
-    if len(lines) == 1:
-        raise ResolveError("nothing to do - `qg5save edit --help` lists the changes it can make")
-    return commit(s, path, a, lines)
-
-
 # --- wiring ------------------------------------------------------------------------------------
 
 class Parser(argparse.ArgumentParser):
@@ -731,53 +675,6 @@ def build_parser():
     p.add_argument("--verbose", action="store_true", help="every container and every set flag")
     p.set_defaults(fn=cmd_show)
 
-    p = sub.add_parser("add", help="add an item")
-    add_common(p)
-    p.add_argument("item", nargs="+", metavar="ITEM",
-                   help='item name or id, optionally followed by a count: "health potion" x100')
-    p.add_argument("--count", type=int, help="how many (same as a trailing xN)")
-    p.add_argument("--to", metavar="CONTAINER",
-                   help="container name or index 0-15 (default: the hero's inventory)")
-    p.add_argument("--stacked", action="store_true", help="one record with a count (the default)")
-    p.add_argument("--separate", action="store_true",
-                   help="one record per copy instead (the engine folds these back together in the "
-                        "hero's inventory at its next save; in a chest they survive)")
-    p.add_argument("--force", action="store_true", help="allow counts above %d" % inv.SANE_COUNT)
-    p.set_defaults(fn=cmd_add)
-
-    p = sub.add_parser("remove", help="remove an item")
-    add_common(p)
-    p.add_argument("item", nargs="+", metavar="ITEM")
-    p.add_argument("--from", dest="frm", metavar="CONTAINER",
-                   help="container name, index, or 'all' (default: the hero's inventory)")
-    p.set_defaults(fn=cmd_remove)
-
-    p = sub.add_parser("set", help="set a stat, spell, flag, gold, purse, time or name")
-    add_common(p)
-    p.add_argument("assignment", nargs="+", metavar="FIELD=VALUE",
-                   help="Strength=500, 'Zap Spell'=200, gold=5000, time=23:00, "
-                        "fBankGateOpen, fDidTrap=off")
-    p.add_argument("--no-heal", action="store_true",
-                   help="do not refill health/stamina/mana after a stat change")
-    p.set_defaults(fn=cmd_set)
-
-    p = sub.add_parser("belt", help="put an item on a quick-use slot")
-    add_common(p)
-    p.add_argument("slot", type=int, metavar="SLOT", help="0-8")
-    p.add_argument("item", nargs="+", metavar="ITEM", help="item name or id, or 'none' to clear")
-    p.set_defaults(fn=cmd_belt)
-
-    p = sub.add_parser("equip", help="equip an item")
-    add_common(p)
-    p.add_argument("slot", metavar="SLOT", help="sword | shield | helmet | armour | amulet")
-    p.add_argument("item", nargs="+", metavar="ITEM", help="item name or id, or 'none' to clear")
-    p.set_defaults(fn=cmd_equip)
-
-    p = sub.add_parser("warp", help="move the hero to another room")
-    add_common(p)
-    p.add_argument("room", metavar="ROOM", help="room name or id")
-    p.set_defaults(fn=cmd_warp)
-
     p = sub.add_parser("find", help="look up a name")
     p.add_argument("text", nargs="+", metavar="TEXT")
     # find needs no savegame, but accept --saves anyway: it is on every other command, and a
@@ -795,45 +692,92 @@ def build_parser():
                    help="as=Elsa or as=Magnum -- default is the Hero")
     p.set_defaults(fn=cmd_new)
 
-    p = sub.add_parser("undo", help="restore the .bak")
-    p.add_argument("save")
+    # `edit` is itself a dispatcher: `qg5save edit SAVE <verb> ...` consumes SAVE here, then hands
+    # the remaining tokens to one of the verb parsers below.  All these parsers -- edit's own and
+    # each nested verb's -- write into the *same* argparse.Namespace, so `a.save`/`a.saves` (set
+    # here) and e.g. `a.item`/`a.to` (set by `add`, below) are equally visible to cmd_add et al.,
+    # which is what lets those functions stay unchanged by this nesting.
+    p_edit = sub.add_parser("edit", help="change something in an existing save")
+    # Only `save` here, deliberately -- argparse's SubParsersAction parses each verb in a *fresh*
+    # namespace and then copies every one of its attributes onto this one (see argparse.py,
+    # _SubParsersAction.__call__), which means a --saves/--dry-run/-o defined on *both* this parser
+    # and the nested verb parser would have the verb's default silently clobber whatever this
+    # parser already read from argv.  So those three live only on the verb parsers below, via
+    # `add_common(p, save=False)`, and must be typed after the verb (`edit SAVE add ITEM --saves
+    # DIR`), not between SAVE and the verb.
+    p_edit.add_argument("save", help="savegame name, without .QG5, or a path")
+    edit_sub = p_edit.add_subparsers(dest="editcmd", parser_class=argparse.ArgumentParser)
+
+    p = edit_sub.add_parser("add", help="add an item")
+    add_common(p, save=False)
+    p.add_argument("item", nargs="+", metavar="ITEM",
+                   help='item name or id, optionally followed by a count: "health potion" x100')
+    p.add_argument("--count", type=int, help="how many (same as a trailing xN)")
+    p.add_argument("--to", metavar="CONTAINER",
+                   help="container name or index 0-15 (default: the hero's inventory)")
+    p.add_argument("--stacked", action="store_true", help="one record with a count (the default)")
+    p.add_argument("--separate", action="store_true",
+                   help="one record per copy instead (the engine folds these back together in the "
+                        "hero's inventory at its next save; in a chest they survive)")
+    p.add_argument("--force", action="store_true", help="allow counts above %d" % inv.SANE_COUNT)
+    p.set_defaults(fn=cmd_add)
+
+    p = edit_sub.add_parser("remove", help="remove an item")
+    add_common(p, save=False)
+    p.add_argument("item", nargs="+", metavar="ITEM")
+    p.add_argument("--from", dest="frm", metavar="CONTAINER",
+                   help="container name, index, or 'all' (default: the hero's inventory)")
+    p.set_defaults(fn=cmd_remove)
+
+    p = edit_sub.add_parser("set", help="set a stat, spell, flag, gold, purse, time or name")
+    add_common(p, save=False)
+    p.add_argument("assignment", nargs="+", metavar="FIELD=VALUE",
+                   help="Strength=500, 'Zap Spell'=200, gold=5000, time=23:00, "
+                        "fBankGateOpen, fDidTrap=off")
+    p.add_argument("--no-heal", action="store_true",
+                   help="do not refill health/stamina/mana after a stat change")
+    p.set_defaults(fn=cmd_set)
+
+    p = edit_sub.add_parser("belt", help="put an item on a quick-use slot")
+    add_common(p, save=False)
+    p.add_argument("slot", type=int, metavar="SLOT", help="0-8")
+    p.add_argument("item", nargs="+", metavar="ITEM", help="item name or id, or 'none' to clear")
+    p.set_defaults(fn=cmd_belt)
+
+    p = edit_sub.add_parser("equip", help="equip an item")
+    add_common(p, save=False)
+    p.add_argument("slot", metavar="SLOT", help="sword | shield | helmet | armour | amulet")
+    p.add_argument("item", nargs="+", metavar="ITEM", help="item name or id, or 'none' to clear")
+    p.set_defaults(fn=cmd_equip)
+
+    p = edit_sub.add_parser("warp", help="move the hero to another room")
+    add_common(p, save=False)
+    p.add_argument("room", metavar="ROOM", help="room name or id")
+    p.set_defaults(fn=cmd_warp)
+
+    p = edit_sub.add_parser("undo", help="restore the .bak this tool wrote")
     p.add_argument("--saves", default=default_saves(), metavar="DIR")
     p.set_defaults(fn=cmd_undo)
 
-    p = sub.add_parser("edit", help="every change in one long-form command")
-    add_common(p)
-    p.add_argument("--add-item", action="append", metavar="ITEM[:N]")
-    p.add_argument("--remove-item", action="append", metavar="ITEM")
-    p.add_argument("--count", type=int, help="count for --add-item when it carries no :N")
-    p.add_argument("--to", metavar="CONTAINER")
-    p.add_argument("--from", dest="frm", metavar="CONTAINER")
-    p.add_argument("--stacked", action="store_true")
-    p.add_argument("--separate", action="store_true")
-    p.add_argument("--force", action="store_true")
-    p.add_argument("--stat", action="append", metavar="NAME=N")
-    p.add_argument("--spell", action="append", metavar="NAME=N")
-    p.add_argument("--flag", action="append", metavar="NAME[=off]")
-    p.add_argument("--belt", action="append", metavar="SLOT=ITEM")
-    p.add_argument("--equip", action="append", metavar="SLOT=ITEM")
-    p.add_argument("--gold", type=int, help="bank balance")
-    p.add_argument("--purse", type=int, help="coin in hand")
-    p.add_argument("--warp", metavar="ROOM")
-    p.add_argument("--character", metavar="NAME[:MODEL_ID]")
-    p.set_defaults(fn=cmd_edit)
     return ap
 
 
-#: Every subcommand name, used to tell a command apart from a savegame name in argv.
-COMMANDS = ("ls", "show", "add", "remove", "set", "belt", "equip", "warp", "find", "undo", "edit",
-            "new")
+#: Every top-level command name, used to tell a command apart from a savegame name in argv.  Only
+#: five: mutating a save now always goes through `edit` (its own verb -- add/remove/set/belt/
+#: equip/warp/undo -- is a second, nested level of subparser, not a top-level command any more),
+#: so `qg5save add SAVE ...` is refused rather than accepted as a synonym for `qg5save edit SAVE
+#: add ...`.  That refusal is deliberate, not an oversight: see cli.py's module docstring.
+COMMANDS = ("ls", "show", "find", "new", "edit")
 
 
 def reorder(argv):
-    """Accept `qg5save SAVE add ...` -- the save first, which is how people say it.
+    """Accept `qg5save SAVE edit ...` -- the save first, which is how people say it.
 
     The subcommand still comes first internally, because that is what argparse subparsers want,
     so this swaps the two.  The command-first spelling keeps working, and neither is ambiguous:
     a savegame name and a subcommand can never be the same word, and `ls`/`find` take no save.
+    `edit`'s own verb (add/set/...) is unaffected -- it is consumed by a *nested* subparser after
+    `edit SAVE` has already been resolved into the right order by this function.
 
     A bare save name on its own means `SAVE show`, which is what it most often means.
     """

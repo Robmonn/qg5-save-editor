@@ -3,13 +3,18 @@
 Edit a `.QG5` savegame by name, not by hex offset.
 
 ```sh
-qg5save mysave add "health potion" x100
-qg5save mysave set Strength=500 gold=5000
-qg5save mysave set time=23:00
-qg5save mysave warp "Arena Grounds"
+qg5save new mysave
+qg5save edit mysave add "health potion" x100
+qg5save edit mysave set Strength=500 gold=5000
+qg5save edit mysave set time=23:00
+qg5save edit mysave warp "Arena Grounds"
 qg5save mysave show
-qg5save newguy new
 ```
+
+Two top-level verbs: `new` creates a save, `edit` changes an existing one — always spelled out, so
+`qg5save add mysave ...` (no `edit`) is refused rather than silently accepted, but `mysave` can
+still go before or after either one (`qg5save mysave edit add ...` works too). `show`, `ls` and
+`find` don't mutate anything, so they need no `edit`.
 
 `mysave` is the savegame to edit — either a bare save name (resolved against your save folder, see
 [Finding the savegames](#finding-the-savegames)) or a path to a `.QG5` file directly.
@@ -17,11 +22,11 @@ qg5save newguy new
 Items, story flags, rooms and containers are all named in plain English — `"health potion"`, not
 `101133`. A name that doesn't resolve comes back with candidate suggestions instead of a traceback.
 
-Edits go in place, the previous version is kept as a `.bak` file, and `undo` restores it. The tool
-re-reads what it wrote and reports what actually happened; it refuses to touch a save it cannot
-parse completely, because an incomplete parse would drop the bytes it did not model.
+Edits go in place, the previous version is kept as a `.bak` file, and `edit SAVE undo` restores it.
+The tool re-reads what it wrote and reports what actually happened; it refuses to touch a save it
+cannot parse completely, because an incomplete parse would drop the bytes it did not model.
 
-## What `set` can change
+## What `edit SAVE set` can change
 
 One command covers stats, skills, spells, story flags and the odds and ends. Several assignments in
 one call are fine, and `--dry-run` previews any of them without writing.
@@ -45,9 +50,9 @@ the current values alone.
 standing on Nob Hill right after the Erasmus' House scene, at the very start of the game):
 
 ```sh
-qg5save newguy new                        # newguy.QG5, ready to play
-qg5save newguy new as=Elsa                # ...as Elsa instead of the Hero
-qg5save newguy set name=Elsa              # renaming the character is a separate, ordinary edit
+qg5save new newguy                        # newguy.QG5, ready to play
+qg5save new newguy as=Elsa                # ...as Elsa instead of the Hero
+qg5save edit newguy set name=Elsa         # renaming the character is a separate, ordinary edit
 ```
 
 `new` takes no `--` options of its own beyond the ones every command has (`--saves`, `--dry-run`,
@@ -69,8 +74,8 @@ name tables are, so `new` works without the game installed.
 past midnight. Anything that is not a time of day is refused rather than written:
 
 ```sh
-qg5save mysave set time=23:00      # 11 at night
-qg5save mysave set day=5 time=6:30 # both at once
+qg5save edit mysave set time=23:00      # 11 at night
+qg5save edit mysave set day=5 time=6:30 # both at once
 ```
 
 It writes the engine's clock, which is seconds past midnight as a 64-bit float — the same field
@@ -109,7 +114,7 @@ python qg5save mysave show
 ```sh
 python3 build.py            # -> dist/qg5save, a ~115 KB executable
 python3 build.py --if-stale # rebuild only if a source file is newer
-python3 tests/run_tests.py  # 89 checks, a few seconds
+python3 tests/run_tests.py  # 124 checks, a few seconds
 ```
 
 `dist/` is generated and gitignored, so it can go stale: rebuild (or use `--if-stale`) after
@@ -130,6 +135,11 @@ qg5save mysave show             # show everything in a save
 qg5save find potion             # look up an item/flag by partial name
 qg5save                         # full help
 ```
+
+`--saves`, `--dry-run` and `-o` belong to the innermost command and must come after it: `qg5save
+edit mysave add rock --saves ~/my-saves` works, `qg5save edit mysave --saves ~/my-saves add rock`
+does not (`edit`'s own parser doesn't define them, precisely so a value typed there can never be
+silently overridden by the `add`/`set`/... parser's own default for the same flag).
 
 ## What's here
 
