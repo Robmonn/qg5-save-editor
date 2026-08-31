@@ -4,6 +4,7 @@ Edit a `.QG5` savegame by name, not by hex offset.
 
 ```sh
 qg5save new mysave
+qg5save new mysave set model=Elsa Strength=500
 qg5save edit mysave add "health potion" x100
 qg5save edit mysave set Strength=500 bank=5000
 qg5save edit mysave set time=23:00
