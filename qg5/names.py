@@ -11,7 +11,7 @@ of a room's entry state together rather than stranding a handle with nothing on 
 arrival point without needing the game's extracted room files at runtime. A room can define
 several arrival points -- one per exit that leads into it -- and the one baked is the placement
 index some real incoming door actually names in the exit graph, falling back to placement 0 only
-for the rooms no exit points at (WIP-GAMEPLAY.md 2.92; placement 0 is a doorway in only a few
+for the rooms no exit points at (SOLVED-GAMEPLAY.md 2.92; placement 0 is a doorway in only a few
 rooms, so the older "always index 0" rule was wrong for 38 of 111).
 """
 import json, pkgutil
@@ -46,7 +46,7 @@ ROOMS = {int(k): v for k, v in _names["rooms"].items()}
 
 #: room id -> the savegame object slot that room owns (its index in the engine's 133-entry room
 #: table).  Slot 1 is room 200 Town Square; slot 0 is a sentinel no room uses.  `warp` needs this
-#: to move the live-room marker with the hero -- see `Save.warp` and WIP-GAMEPLAY.md 2.92c-i.
+#: to move the live-room marker with the hero -- see `Save.warp` and SOLVED-GAMEPLAY.md 2.92c-i.
 SLOTS = {int(k): v for k, v in _names["slots"].items()}
 
 #: item id -> largest stack amount seen.  Derived from real saves, not asserted: these are the
@@ -70,7 +70,7 @@ def room_entry(room_id):
     Almost every room needs none: a room's trailer is read but never validated, so a `warp` that
     leaves the source room's behind loads fine.  Room 200 Town Square is the one room in the
     corpus whose trailer holds an **object handle** - the id of the `Guard` its DLL spawns - and
-    a save naming an object it does not contain crashes the engine (WIP-GAMEPLAY.md 2.92c).
+    a save naming an object it does not contain crashes the engine (SOLVED-GAMEPLAY.md 2.92c).
     """
     global _room_entry
     if _room_entry is None:

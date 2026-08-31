@@ -380,7 +380,7 @@ class Save:
         The engine writes these for the room it has loaded, and frees them on leaving, so in a
         save the game wrote itself this is always the slot of the room the hero is standing in:
         **84 of 84** engine-written saves in the corpus, against **0 of 28** built by this editor
-        before the fix in `move_live_room` (WIP-GAMEPLAY.md 2.92c-i).
+        before the fix in `move_live_room` (SOLVED-GAMEPLAY.md 2.92c-i).
         """
         for i, room in enumerate(self.objects):
             if any(typ is None for typ, _oid, _payload in room):

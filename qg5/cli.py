@@ -427,7 +427,7 @@ def cmd_equip(a):
 COMBAT_MAPS = {700, 701, 702, 703, 760, 761, 762}
 
 # Rooms a save may not name at all.  **Empty** - room 200 Town Square was the only member, and
-# the reason it crashed is now known and fixed rather than avoided (WIP-GAMEPLAY.md 2.92c).
+# the reason it crashed is now known and fixed rather than avoided (SOLVED-GAMEPLAY.md 2.92c).
 #
 # The history is worth keeping, because it is a trap any future refusal should be tested against.
 # Room 200 is an ordinary walkable city room with its own ROM, RGD and DLL, and eight rounds of
