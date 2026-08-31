@@ -51,7 +51,7 @@ USAGE
 EDIT VERBS  (qg5save edit SAVE <verb> ...)
   add    ITEM [xN]        add an item, by name or id
   remove ITEM             remove an item
-  set    FIELD=N          a stat, spell, flag, gold, purse, time or name
+  set    FIELD=N          a stat, spell, flag, bank, purse, time or name
   belt   SLOT ITEM        put an item on quick-use slot 0-8
   equip  SLOT ITEM        sword | shield | helmet | armour | amulet
   warp   ROOM             move the hero to another room, in bounds
@@ -66,7 +66,7 @@ EXAMPLES
   qg5save new newguy as=Elsa                  # ...playing as Elsa instead of the Hero
   qg5save edit newguy add "health potion" x100
   qg5save edit newguy add 101133 x5 --to "hydra chest"
-  qg5save edit newguy set Strength=500 gold=5000
+  qg5save edit newguy set Strength=500 bank=5000
   qg5save edit newguy set fBankGateOpen
   qg5save edit newguy set name=Elsa           # renaming is a separate, ordinary edit
   qg5save show newguy                         # or `newguy show` -- SAVE may go either side
@@ -291,8 +291,8 @@ def cmd_remove(a):
 def resolve_field(text):
     """-> (kind, key).  Specials first, then stats, spells, flags -- most specific wins."""
     low = text.strip().lower()
-    if low in ("gold", "bank"):
-        return "gold", None
+    if low in ("bank",):
+        return "bank", None
     if low in ("purse", "coin", "money"):
         return "purse", None
     if low in ("name", "character"):
@@ -319,7 +319,7 @@ def resolve_field(text):
     return "flag", resolve.lookup(
         text, flags, "field",
         "qg5save find %s   (fields are the 16 stats, 29 spells, 727 flags, "
-        "gold, purse, name, model, scale, day, time)" % text.split()[0])
+        "bank, purse, name, model, scale, day, time)" % text.split()[0])
 
 
 def parse_clock(text):
@@ -405,7 +405,7 @@ def cmd_set(a):
             if n > SPELL_MAX:
                 lines.append("    note: the engine's spell clamp is intact in this exe, so a "
                              "level above %d is knocked back on load (2.39d)" % SPELL_MAX)
-        elif kind == "gold":
+        elif kind == "bank":
             s.set_gold(int(value)); lines.append("  bank = %s" % value)
         elif kind == "purse":
             s.set_purse(int(value)); lines.append("  purse = %s" % value)
@@ -754,10 +754,10 @@ def build_parser():
                    help="container name, index, or 'all' (default: the hero's inventory)")
     p.set_defaults(fn=cmd_remove)
 
-    p = edit_sub.add_parser("set", help="set a stat, spell, flag, gold, purse, time or name")
+    p = edit_sub.add_parser("set", help="set a stat, spell, flag, bank, purse, time or name")
     add_common(p, save=False)
     p.add_argument("assignment", nargs="+", metavar="FIELD=VALUE",
-                   help="Strength=500, 'Zap Spell'=200, gold=5000, time=23:00, "
+                   help="Strength=500, 'Zap Spell'=200, bank=5000, time=23:00, "
                         "fBankGateOpen, fDidTrap=off")
     p.add_argument("--no-heal", action="store_true",
                    help="do not refill health/stamina/mana after a stat change")

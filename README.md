@@ -5,7 +5,7 @@ Edit a `.QG5` savegame by name, not by hex offset.
 ```sh
 qg5save new mysave
 qg5save edit mysave add "health potion" x100
-qg5save edit mysave set Strength=500 gold=5000
+qg5save edit mysave set Strength=500 bank=5000
 qg5save edit mysave set time=23:00
 qg5save edit mysave warp "Arena Grounds"
 qg5save mysave show
@@ -37,7 +37,8 @@ one call are fine, and `--dry-run` previews any of them without writing.
 | any of the 16 stats and skills | `Strength=500` | 500 is the practical ceiling, 550 for your class's own ability and skill — the tool warns above that, because the engine re-derives an over-high stat downward on your first attack |
 | any of the 29 spells | `"Zap Spell"=300` | 400 is a live clamp: a higher level is knocked back when the save loads |
 | any of the 727 story flags | `fBankGateOpen`, `fDidTrap=off` | bare name turns it on; `=off`/`=0`/`=no` turns it off |
-| `gold`, `purse` | `gold=5000 purse=900` | bank balance and coin in hand |
+| `bank` | `bank=5000` | the bank balance |
+| `purse` | `purse=900` | coin in hand |
 | `name` | `name=Elsa` | the character's display name (free text, not tied to which model you are) |
 | `model` | `model=Elsa` | which character model you are: `Hero`, `Elsa`, or `Magnum` |
 | `scale` | `scale=2x` | the character's size as a multiple of normal: `scale=1` (normal), `scale=2x`/`scale=200%` (double), `scale=.5` (half) |
