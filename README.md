@@ -38,7 +38,8 @@ one call are fine, and `--dry-run` previews any of them without writing.
 | any of the 29 spells | `"Zap Spell"=300` | 400 is a live clamp: a higher level is knocked back when the save loads |
 | any of the 727 story flags | `fBankGateOpen`, `fDidTrap=off` | bare name turns it on; `=off`/`=0`/`=no` turns it off |
 | `gold`, `purse` | `gold=5000 purse=900` | bank balance and coin in hand |
-| `name`, `model` | `name=Elsa` | the character's name, and which character model you are |
+| `name` | `name=Elsa` | the character's display name (free text, not tied to which model you are) |
+| `model` | `model=Elsa` | which character model you are: `Hero`, `Elsa`, or `Magnum` |
 | `day` | `day=5` | the calendar day |
 | `time` | `time=23:00` | time of day |
 
