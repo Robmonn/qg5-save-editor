@@ -54,18 +54,19 @@ the current values alone.
 standing on Nob Hill right after the Erasmus' House scene, at the very start of the game):
 
 ```sh
-qg5save new newguy                          # newguy.QG5, ready to play as the Hero
-qg5save new newguy model=Elsa Strength=500  # ...same, but playing as Elsa and set up already
-qg5save edit newguy set name=Valeria        # renaming is a separate, ordinary edit -- model stays Elsa
+qg5save new newguy                              # newguy.QG5, ready to play as the Hero
+qg5save new newguy set model=Elsa Strength=500  # ...same, but playing as Elsa and set up already
+qg5save edit newguy set name=Valeria            # renaming is a separate, ordinary edit -- model stays Elsa
 ```
 
-`new` takes the same trailing `FIELD=VALUE` assignments as `edit SAVE set` — any stat, spell, flag,
-`bank`, `purse`, `name`, `model`, `scale`, `day` or `time` — applied to the fresh save before it is
-written, so a save built for a particular test doesn't need a `new` immediately followed by a
-separate `edit ... set`. With none given, `new` just writes the Hero, unmodified. `new` takes no
-other `--` options beyond the ones every command has (`--saves`, `--dry-run`, `-o`, and `--no-heal`
-same as `set`). An existing `newguy.QG5` is overwritten and kept as `newguy.QG5.bak`, exactly like
-any other edit — there is no separate `--force` flag to remember.
+`new SAVE` optionally takes a trailing `set FIELD=VALUE ...` — the same verb, spelled the same way,
+as `edit SAVE set` — for any stat, spell, flag, `bank`, `purse`, `name`, `model`, `scale`, `day` or
+`time`, applied to the fresh save before it is written. So a save built for a particular test doesn't
+need a `new` immediately followed by a separate `edit ... set`. With no `set`, `new` just writes the
+Hero, unmodified. `new` takes no other `--` options beyond the ones every command has (`--saves`,
+`--dry-run`, `-o`, and `--no-heal` same as `edit SAVE set`) — see the note on flag ordering below.
+An existing `newguy.QG5` is overwritten and kept as `newguy.QG5.bak`, exactly like any other edit —
+there is no separate `--force` flag to remember.
 
 `model=` accepts any character or monster model id, but only three are actually playable — `Hero`
 (the default), `Elsa`, and `Magnum` — the rest have no player-control animation set at all. All three
@@ -147,7 +148,10 @@ qg5save                         # full help
 `--saves`, `--dry-run` and `-o` belong to the innermost command and must come after it: `qg5save
 edit mysave add rock --saves ~/my-saves` works, `qg5save edit mysave --saves ~/my-saves add rock`
 does not (`edit`'s own parser doesn't define them, precisely so a value typed there can never be
-silently overridden by the `add`/`set`/... parser's own default for the same flag).
+silently overridden by the `add`/`set`/... parser's own default for the same flag). `new` is the
+one exception: since `set` there is optional rather than one of several required verbs, those three
+flags stay on `new` itself and go **before** `set`, not after it —
+`qg5save new mysave --saves ~/my-saves set Strength=500`.
 
 ## What's here
 

@@ -44,7 +44,7 @@ PLAYABLE = {10: "Hero", 20: "Elsa", 25: "Magnum"}
 HELP = """qg5save - Quest for Glory V savegame editor
 
 USAGE
-  qg5save new  SAVE [FIELD=N ...]     create a save, as the Hero      [same fields as `set`]
+  qg5save new  SAVE [set FIELD=N ...] create a save, as the Hero      [set: same fields as below]
   qg5save edit SAVE <verb> [options]  change an existing save
   qg5save show SAVE                   show it                      [--json]
 
@@ -63,7 +63,7 @@ OTHER
 
 EXAMPLES
   qg5save new newguy                          # a fresh save, not built from any existing one
-  qg5save new newguy model=Elsa Strength=500  # ...same, but playing as Elsa and set up already
+  qg5save new newguy set model=Elsa Strength=500  # ...same, but playing as Elsa and set up already
   qg5save edit newguy add "health potion" x100
   qg5save edit newguy add 101133 x5 --to "hydra chest"
   qg5save edit newguy set Strength=500 bank=5000
@@ -723,14 +723,19 @@ def build_parser():
     p.add_argument("--containers", action="store_true")
     p.set_defaults(fn=cmd_find)
 
+    # `new SAVE [set FIELD=VALUE ...]` -- `set` is an optional nested verb, same shape as
+    # `edit SAVE set ...`, purely for the two to read the same rather than `new` taking a bare
+    # trailing FIELD=VALUE list of its own.  Unset defaults live on `p` so a plain `new SAVE`
+    # (no `set`) still works; `p_newset`'s own parsed values override them when `set` is used.
     p = sub.add_parser("new", help="create a new save from the blank template")
     add_common(p)
-    p.add_argument("assignment", nargs="*", metavar="FIELD=VALUE",
-                   help="same as `edit SAVE set`, applied to the fresh save -- "
-                        "model=Elsa, Strength=500, bank=5000, ...")
-    p.add_argument("--no-heal", action="store_true",
-                   help="do not refill health/stamina/mana after a stat change")
-    p.set_defaults(fn=cmd_new)
+    new_sub = p.add_subparsers(dest="newcmd", parser_class=argparse.ArgumentParser)
+    p_newset = new_sub.add_parser("set", help="also set fields on the new save, same as `edit SAVE set`")
+    p_newset.add_argument("assignment", nargs="+", metavar="FIELD=VALUE",
+                          help="Strength=500, model=Elsa, bank=5000, ...")
+    p_newset.add_argument("--no-heal", action="store_true",
+                          help="do not refill health/stamina/mana after a stat change")
+    p.set_defaults(fn=cmd_new, assignment=[], no_heal=False)
 
     # `edit` is itself a dispatcher: `qg5save edit SAVE <verb> ...` consumes SAVE here, then hands
     # the remaining tokens to one of the verb parsers below.  All these parsers -- edit's own and
