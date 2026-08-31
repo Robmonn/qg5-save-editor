@@ -1,32 +1,22 @@
-"""Adding and removing items -- and the question that used to be open here.
+"""Adding and removing items.
 
 An inventory record is four u32: sprite id, amount, container index, zap flag.  So there are two
-ways to give the hero a hundred of something, and **the corpus shows the engine using both**:
+ways to give the hero a hundred of something -- one record with amount = 100, or a hundred records
+of amount = 1 -- and this module used to choose between them from a table of the items the corpus
+had seen the engine stack.  **That question is closed and the table is gone.**
 
-    one record with amount = 100      Drachma, Arrow, Health Potion, Mana Pill, Flower, ...
-    a hundred records of amount = 1   everything else, as far as any save shows
+`SOLVED-GAMEPLAY.md` 2.83b: the inventory window renders a stack for *any* item, and merges
+duplicate rows besides.  2.83e found the mechanism in `QfG5.exe`: the save loader does not build the
+item chain itself, it hands every record to `Inventory::add` (`0x474a40`), which merges any two rows
+sharing a sprite id and a container whenever that container is 0, summing the amounts and clamping
+to 65535.  So the hero's own inventory is folded **on load**, whatever shape the file was in, and
+there is no per-item property left to consult.
 
-Which is right for a given item **is settled, and the answer is "either"** (`WIP-GAMEPLAY.md`
-2.83b).  Two saves built here -- `STACKALL_1.QG5`, seven never-attested items as one stacked
-record each, and `STACKALL_2_control.QG5`, the same seven as separate rows -- were loaded in the
-retail engine, and the inventory window showed **a stack in both cases**.  So `amount` is honoured
-for every item, not just the thirteen the corpus happens to attest, and the window additionally
-folds duplicate rows of the same item into one icon.  The thirteen were a sampling artefact: they
-are what a player accumulates in bulk, not a class of item.
-
-The default is therefore `stacked` for everything -- one record with a count.  That is not merely
-accepted but *idiomatic*: 2.83d loaded the control save back into the engine and it wrote the seven
-items out as counted records itself, folding 50 rows in container 0 down to 14 with the same 253
-items.  So `--separate` is cosmetic and temporary for the hero's own inventory -- the engine folds
-those rows back at its next save.  In a **chest** it survives: the fold is scoped to container 0,
-and the world's containers came through the same round trip with their duplicate rows intact.
-
-`names.STACKABLE` survives as **provenance, not policy**: item id -> the largest stack an
-engine-written save is known to hold, which `find` prints and which is worth keeping because it is
-real evidence about what the game itself does.  Nothing branches on it any more.
+The default is therefore one counted record for everything, which is what the engine would have
+written anyway.  `--separate` still writes one record per copy, for a chest, where the fold does not
+run: the loader passes `merge_in_containers = 0`, so containers 1-15 are loaded verbatim.  In the
+hero's inventory `--separate` is cosmetic and lasts until the next save.
 """
-from . import names
-
 #: Above this, a single command is more likely a typo than an intent.  A speed bump, not a limit.
 SANE_COUNT = 999
 
@@ -37,29 +27,13 @@ ENGINE_MAX = 0xffff
 AUTO, STACKED, SEPARATE = "auto", "stacked", "separate"
 
 
-def stacks(sprite_id):
-    """Is this item one the engine itself is *observed* to store as a counted record?
-
-    Provenance only -- every item stacks (see the module docstring).  Kept for `find`'s readout.
-    """
-    return sprite_id in names.STACKABLE
-
-
-def evidence(sprite_id):
-    """-> "the engine is known to stack Arrow (seen up to x50)", or None if nothing attests it."""
-    amt = names.STACKABLE.get(sprite_id)
-    if not amt:
-        return None
-    return "the engine is known to stack %s (seen up to x%d)" % (names.item(sprite_id), amt)
-
-
 def plan(sprite_id, count, mode=AUTO):
     """-> (n_records, amount_per_record, why).  Pure: decides nothing about a save."""
     if count < 1:
         raise ValueError("count must be at least 1")
     if mode != SEPARATE:
         why = ("forced with --stacked" if mode == STACKED else
-               evidence(sprite_id) or "every item stacks in the inventory window (2.83b)")
+               "every item stacks, and the engine folds duplicate rows on load (2.83b, 2.83e)")
         return 1, count, why
     return count, 1, "forced with --separate"
 

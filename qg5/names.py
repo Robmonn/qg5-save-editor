@@ -51,10 +51,6 @@ ROOMS = {int(k): v for k, v in _names["rooms"].items()}
 #: to move the live-room marker with the hero -- see `Save.warp` and SOLVED-GAMEPLAY.md 2.92c-i.
 SLOTS = {int(k): v for k, v in _names["slots"].items()}
 
-#: item id -> largest stack amount seen.  Derived from real saves, not asserted: these are the
-#: items the engine itself is known to store as one record with a count.
-STACKABLE = {int(k): v for k, v in _names["stackable"].items()}
-
 #: the 29 spell sprite ids, in the order of the level array at blob + 0x1B4.
 SPELL_IDS = [i for i in sorted(ITEMS) if 101500 <= i <= 101528]
 

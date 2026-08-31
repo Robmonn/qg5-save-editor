@@ -552,11 +552,7 @@ def cmd_find(a):
         total += len(hits)
         print("%ss matching '%s'" % (kind.capitalize(), text))
         for k, v in hits:
-            extra = ""
-            if kind == "item":
-                got = names.STACKABLE.get(k)
-                extra = "   stacks (engine wrote x%d)" % got if got else ""
-            print("  %-8s %s%s" % (k, v, extra))
+            print("  %-8s %s" % (k, v))
         print()
     if not total:
         print("nothing matches '%s'" % text, file=sys.stderr)
