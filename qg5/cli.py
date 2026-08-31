@@ -49,7 +49,7 @@ COMMANDS
   SAVE warp   ROOM        move the hero to another room, in bounds
   SAVE undo               restore the .bak this tool wrote
   SAVE edit   --flags     every change above in one long-form command
-  SAVE new    [as WHO]     create SAVE from the blank template   [as Elsa | as Magnum]
+  SAVE new    [as=WHO]     create SAVE from the blank template   [as=Elsa | as=Magnum]
   ls                      list savegames
   find   TEXT             look up an item, flag, room or spell name
 
@@ -60,7 +60,7 @@ EXAMPLES
   qg5save SAVE set fBankGateOpen
   qg5save SAVE                              # same as `SAVE show`
   qg5save newguy new                        # a fresh save, not built from any existing one
-  qg5save newguy new as Elsa                # ...playing as Elsa instead of the Hero
+  qg5save newguy new as=Elsa                # ...playing as Elsa instead of the Hero
   qg5save newguy set name=Elsa              # renaming the character is a separate, ordinary edit
   qg5save ls                                # the savegame names to use for SAVE
   qg5save find potion                       # the item, flag and room names to use
@@ -605,12 +605,12 @@ def cmd_new(a):
     if os.path.exists(path):
         lines.append("  overwriting the existing save (kept as .bak, same as any other edit)")
 
-    words = list(a.character or [])
-    if words and words[0].lower() == "as":
-        words = words[1:]
-    if words:
-        mid = resolve.lookup(" ".join(words), PLAYABLE, "playable character",
-                             "as Hero | as Elsa | as Magnum")
+    if a.character:
+        field, sep, value = a.character.partition("=")
+        if sep != "=" or field.strip().lower() != "as":
+            raise ResolveError("'%s' is not understood - the only thing `new` takes here is "
+                               "as=WHO, e.g. as=Elsa" % a.character)
+        mid = resolve.lookup(value, PLAYABLE, "playable character", "as=Hero | as=Elsa | as=Magnum")
         s.set_character(PLAYABLE[mid], mid)
         lines.append("  playing as %s (model %d)" % (PLAYABLE[mid], mid))
         if mid == 25:
@@ -791,8 +791,8 @@ def build_parser():
 
     p = sub.add_parser("new", help="create a new save from the blank template")
     add_common(p)
-    p.add_argument("character", nargs="*", metavar="[as WHO]",
-                   help="'as Elsa' or 'as Magnum' -- default is the Hero")
+    p.add_argument("character", nargs="?", metavar="[as=WHO]",
+                   help="as=Elsa or as=Magnum -- default is the Hero")
     p.set_defaults(fn=cmd_new)
 
     p = sub.add_parser("undo", help="restore the .bak")
