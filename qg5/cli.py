@@ -46,7 +46,7 @@ HELP = """qg5save - Quest for Glory V savegame editor
 USAGE
   qg5save new  SAVE [as=WHO]          create a save                [as=Elsa | as=Magnum]
   qg5save edit SAVE <verb> [options]  change an existing save
-  qg5save SAVE                        show it                      [--json]
+  qg5save show SAVE                   show it                      [--json]
 
 EDIT VERBS  (qg5save edit SAVE <verb> ...)
   add    ITEM [xN]        add an item, by name or id
@@ -69,7 +69,7 @@ EXAMPLES
   qg5save edit newguy set Strength=500 gold=5000
   qg5save edit newguy set fBankGateOpen
   qg5save edit newguy set name=Elsa           # renaming is a separate, ordinary edit
-  qg5save newguy                              # same as `newguy show`
+  qg5save show newguy                         # or `newguy show` -- SAVE may go either side
   qg5save ls                                  # the savegame names to use for SAVE
   qg5save find potion                         # the item, flag and room names to use
 
@@ -779,7 +779,9 @@ def reorder(argv):
     `edit`'s own verb (add/set/...) is unaffected -- it is consumed by a *nested* subparser after
     `edit SAVE` has already been resolved into the right order by this function.
 
-    A bare save name on its own means `SAVE show`, which is what it most often means.
+    A bare save name on its own is no longer inferred as `show` -- `show` is required, same as
+    `new` and `edit` -- so a bare `qg5save SAVE` is left alone and argparse refuses it as an
+    unrecognised command.
     """
     argv = list(argv)
     if not argv or argv[0].startswith("-") or argv[0] in COMMANDS:
@@ -787,8 +789,6 @@ def reorder(argv):
     if len(argv) > 1 and argv[1] in COMMANDS:
         argv[0], argv[1] = argv[1], argv[0]
         return argv
-    if len(argv) == 1 or argv[1].startswith("-"):
-        return ["show"] + argv                          # `qg5save SAVE`, `qg5save SAVE --json`
     return argv
 
 

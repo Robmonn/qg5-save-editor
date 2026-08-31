@@ -11,10 +11,11 @@ qg5save edit mysave warp "Arena Grounds"
 qg5save mysave show
 ```
 
-Two top-level verbs: `new` creates a save, `edit` changes an existing one — always spelled out, so
-`qg5save add mysave ...` (no `edit`) is refused rather than silently accepted, but `mysave` can
-still go before or after either one (`qg5save mysave edit add ...` works too). `show`, `ls` and
-`find` don't mutate anything, so they need no `edit`.
+Three top-level verbs: `new` creates a save, `edit` changes an existing one, `show` prints one —
+always spelled out, so `qg5save add mysave ...` (no `edit`) and a bare `qg5save mysave` (no `show`)
+are both refused rather than silently accepted. `mysave` can go before or after the verb either way
+(`qg5save mysave edit add ...` and `qg5save mysave show` both work). `ls` and `find` take no save
+at all.
 
 `mysave` is the savegame to edit — either a bare save name (resolved against your save folder, see
 [Finding the savegames](#finding-the-savegames)) or a path to a `.QG5` file directly.
@@ -114,7 +115,7 @@ python qg5save mysave show
 ```sh
 python3 build.py            # -> dist/qg5save, a ~115 KB executable
 python3 build.py --if-stale # rebuild only if a source file is newer
-python3 tests/run_tests.py  # 124 checks, a few seconds
+python3 tests/run_tests.py  # 125 checks, a few seconds
 ```
 
 `dist/` is generated and gitignored, so it can go stale: rebuild (or use `--if-stale`) after
