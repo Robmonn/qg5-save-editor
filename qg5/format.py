@@ -102,11 +102,16 @@ SPELL_MAX       = 400    # the spell clamp store is intact, so a level above 400
 # punch.  Say so rather than letting the value quietly evaporate.
 STAT_CEILING          = 500
 STAT_CEILING_SPECIAL  = 550
-CLASS_SPECIALIZATION  = {          # class -> (ability trained to 550, skill trained to 550)
+#
+# WIP-GAMEPLAY.md 2.103c then found the table itself, in the experience-award routine at
+# 0x004C3B20: 500 and 550 are its literals 0x1F4 and 0x226, and the class test above them says the
+# Paladin gets *three* 550s rather than two - Strength as well as Vitality and Honor.  The measured
+# entries below are unchanged; Strength is the one thing measurement had no reason to look for.
+CLASS_SPECIALIZATION  = {          # class -> the stats trained to 550 rather than 500
     "Fighter": ("Strength", "Offense"),
     "Wizard":  ("Intelligence", "Magic"),
     "Thief":   ("Agility", "Stealth"),
-    "Paladin": ("Vitality", "Honor"),
+    "Paladin": ("Strength", "Vitality", "Honor"),
 }
 
 
@@ -146,6 +151,18 @@ def class_name(bits):
     if not names:
         return "Classless" if bits == 0 else "?%x" % bits
     return "+".join(names)
+
+# The hidden practice tallies, one per stat and one per spell (2.103a).  Using a stat adds to its
+# tally; when the tally reaches the stat's own current value it empties and the stat goes up by a
+# random 1-5, capped at stat_ceiling().  The two arrays are one 0x2D-dword block, zeroed by a single
+# `rep stosd` in the player's constructor that ends exactly on BLOB_STATS2 - so they are bounded on
+# both sides by fields already identified.  A tally is always strictly below the value it climbs
+# towards, in 150 of 150 corpus saves; an editor that raises a stat should leave these alone.
+BLOB_STAT_XP  = 0x228   # 16 u32, parallel to BLOB_STATS
+BLOB_SPELL_XP = 0x268   # 29 u32, parallel to BLOB_SPELLS
+BLOB_SCORE    = 0x3A0   # the Deeds journal's Score, capped at 1000 (2.98b)
+BLOB_SCORE_MP = 0x3A4   # its multiplayer counterpart (2.103d); 0 in every corpus save
+BLOB_XP_TOTAL = 0x3A8   # lifetime experience accumulator, the journal's "Experience Points" (2.103e)
 
 BLOB_STATS2   = 0x2DC   # 16 u32, mirrors BLOB_STATS
 BLOB_DERIVED2 = 0x31C   # health, stamina, mana - mirrors 0x48 / 0x50 / 0x54
