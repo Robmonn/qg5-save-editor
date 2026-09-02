@@ -758,7 +758,7 @@ def add_common(p, save=True, override=False):
     p.add_argument("--dry-run", action="store_true",
                    default=argparse.SUPPRESS if override else False,
                    help="report the change, write nothing")
-    p.add_argument("-o", "--out", metavar="FILE",
+    p.add_argument("-o", "--output", dest="out", metavar="FILE",
                    default=argparse.SUPPRESS if override else None,
                    help="write here instead of editing SAVE in place")
 

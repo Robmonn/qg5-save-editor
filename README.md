@@ -168,7 +168,7 @@ relaxed about it, since its `set` is optional rather than one of several require
 `qg5save new mysave --saves ~/my-saves set Strength=500` and
 `qg5save new mysave set Strength=500 --saves ~/my-saves` work; put them wherever reads best.
 
-### `--dry-run` and `-o`/`--out`
+### `--dry-run` and `-o`/`--output`
 
 Every command that writes takes these two:
 
@@ -181,19 +181,20 @@ Every command that writes takes these two:
   qg5save edit mysave add "health potion" x500 --to "Inn Room Chest" --dry-run
   ```
 
-- `-o FILE` (long form `--out FILE`) writes the result to `FILE` instead of editing SAVE in
+- `-o FILE` (long form `--output FILE`) writes the result to `FILE` instead of editing SAVE in
   place. SAVE itself is opened read-only and left untouched — no `.bak` either, since there is
   nothing being overwritten:
 
   ```sh
-  qg5save edit mysave set model=Elsa -o elsa-test.QG5   # try a change on a copy
-  qg5save new template -o /tmp/scratch.QG5              # write a throwaway build target
+  qg5save edit mysave set model=Elsa -o elsa-test.QG5        # try a change on a copy
+  qg5save edit mysave set model=Elsa --output elsa-test.QG5  # the same thing, spelled out
+  qg5save new template -o /tmp/scratch.QG5                   # write a throwaway build target
   ```
 
-  `-o` is the short, single-letter form and `--out` the long one — the same flag either way
-  (`p.add_argument("-o", "--out", ...)`), just POSIX's usual convention that a one-letter option
-  takes a single dash and a word-length one takes two, so `-o` and `--saves` don't collide as
-  `--s`/`--o` would if every flag had to spell out its name.
+  `-o` is the short, single-letter form and `--output` the long one — the same flag either way
+  (`p.add_argument("-o", "--output", dest="out", ...)`), just POSIX's usual convention that a
+  one-letter option takes a single dash and a word-length one takes two, so `-o` and `--saves`
+  don't collide as `--s`/`--o` would if every flag had to spell out its name.
 
 `--dry-run` and `-o` combine, too: `--dry-run -o FILE` previews what *would* be written to `FILE`
 without writing it, same as any other `--dry-run`.
