@@ -153,7 +153,7 @@ upward from the working directory and from the binary itself for a
 `Games/Quest for Glory 5/Saved Games` directory. Point it anywhere explicitly instead:
 
 ```sh
-qg5save --saves ~/my-saves ls   # list the saves in a folder
+qg5save ls --saves ~/my-saves   # list the saves in a folder
 qg5save mysave show             # show everything in a save
 qg5save find potion             # look up an item/flag by partial name
 qg5save                         # full help
