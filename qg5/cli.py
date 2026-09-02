@@ -308,6 +308,10 @@ def resolve_field(text):
         return "day", None
     if low in ("time", "clock", "hour"):
         return "time", None
+    if low in ("score", "deeds", "puzzle points", "puzzlepoints"):
+        return "score", None
+    if low in ("xp", "experience", "experience points", "experiencepoints"):
+        return "xp", None
     stats = {i: n for i, n in enumerate(STAT_NAMES)}
     try:
         return "stat", STAT_NAMES[resolve.lookup(text, stats, "stat")]
@@ -322,7 +326,8 @@ def resolve_field(text):
     return "flag", resolve.lookup(
         text, flags, "field",
         "qg5save find %s   (fields are the 16 stats, 29 spells, 727 flags, "
-        "bank, purse, name, model, scale, class, day, time)" % text.split()[0])
+        "bank, purse, name, model, scale, class, day, time, score, experience)"
+        % text.split()[0])
 
 
 def parse_clock(text):
@@ -469,6 +474,23 @@ def apply_set(s, assignments):
             lines.append("    not on load (2.39d) -- set stats/spells directly if you want them "
                          "raised too, and treat")
             lines.append("    any inventory class-restriction as unverified in the running game.")
+        elif kind == "score":
+            if not value:
+                raise ResolveError("score needs a value, e.g. score=1000")
+            n = int(value)
+            s.set_score(n)
+            lines.append("  score = %d   (the Deeds journal's Score / \"Puzzle Points\")" % n)
+            if n > 1000:
+                lines.append("    note: the journal screen's own display caps at 1000 (2.104a) "
+                             "-- written as asked, but it")
+                lines.append("    cannot be *seen* to exceed that on the journal page.")
+        elif kind == "xp":
+            if not value:
+                raise ResolveError("experience needs a value, e.g. experience=5000")
+            n = int(value)
+            s.set_xp(n)
+            lines.append("  experience = %d   (lifetime accumulator, the journal's \"Experience "
+                         "Points\")" % n)
         elif kind == "day":
             struct.pack_into("<I", s.engine, ENGINE_DAY, int(value))
             lines.append("  day = %s" % value)

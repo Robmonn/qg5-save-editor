@@ -46,6 +46,8 @@ one call are fine, and `--dry-run` previews any of them without writing.
 | `class` | `class=Wizard` | `Fighter`, `Wizard`, `Thief`, `Paladin` or `Classless`; sets which class's stat/spell floors and Honor rules apply — see below |
 | `day` | `day=5` | the calendar day |
 | `time` | `time=23:00` | time of day |
+| `score` | `score=1000` | the Deeds journal's Score ("Puzzle Points"); the journal screen's own display caps at 1000, but a higher value is stored and read back fine — it just can't be *seen* to exceed 1000 |
+| `experience` | `experience=5000` | the lifetime experience accumulator, the journal's "Experience Points"; no known cap |
 
 Changing a stat refills health, stamina and mana to match the new maxima; pass `--no-heal` to leave
 the current values alone.

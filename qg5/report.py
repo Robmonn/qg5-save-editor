@@ -41,6 +41,8 @@ def summary(s):
         "day": day, "time": hhmm,
         "purse": s.purse(),
         "bank": struct.unpack_from("<I", s.engine, fmt.ENGINE_GOLD)[0],
+        "score": struct.unpack_from("<I", s.blob, fmt.BLOB_SCORE)[0],
+        "experience": struct.unpack_from("<I", s.blob, fmt.BLOB_XP_TOTAL)[0],
         "stats": dict(zip(fmt.STAT_NAMES, st)),
         "health": struct.unpack_from("<I", s.blob, fmt.BLOB_CUR_HEALTH)[0],
         "max_health": struct.unpack_from("<I", s.blob, fmt.BLOB_MAX_HEALTH)[0],
@@ -77,6 +79,7 @@ def render(s, verbose=False):
     L.append("  in %s (room %d)" % (d["room"]["name"], d["room"]["id"]))
     L.append("  health %d/%d   stamina %d   mana %d   purse %d   bank %d"
              % (d["health"], d["max_health"], d["stamina"], d["mana"], d["purse"], d["bank"]))
+    L.append("  score %d   experience %d" % (d["score"], d["experience"]))
     L.append("")
     L.append("  stats")
     row = []

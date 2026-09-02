@@ -660,6 +660,17 @@ class Save:
                 (("health_rate", BLOB_HEALTH_RATE), ("max_stamina", BLOB_MAX_STAMINA),
                  ("max_mana", BLOB_MAX_MANA))}
 
+    def set_score(self, points):
+        """Set the Deeds journal's Score at blob+0x3A0 (2.98b). The journal screen caps its
+        display at 1000, but that is a widget clamp, not a load-time one (2.104a) -- a higher
+        value is written and read back untouched, it just cannot be *seen* to exceed 1000."""
+        struct.pack_into("<I", self.blob, BLOB_SCORE, points)
+
+    def set_xp(self, points):
+        """Set the lifetime experience accumulator at blob+0x3A8, the journal's "Experience
+        Points" (2.103e). No cap is known for this field."""
+        struct.pack_into("<I", self.blob, BLOB_XP_TOTAL, points)
+
     @property
     def n_items(self):
         """The live inventory record count.  A property, not the parsed header value, so that a
