@@ -137,11 +137,14 @@ python qg5save mysave show
 ```sh
 python3 build.py            # -> dist/qg5save, a ~115 KB executable
 python3 build.py --if-stale # rebuild only if a source file is newer
-python3 tests/run_tests.py  # 125 checks, a few seconds
 ```
 
 `dist/` is generated and gitignored, so it can go stale: rebuild (or use `--if-stale`) after
 changing any source file, otherwise you are running the previous build.
+
+This repository ships no test suite of its own: the tests need the game's savegame corpus, which
+only exists in the private research repository this editor was extracted from, so they live there
+instead (`validate/test_qg5save_editor.py`), run against this checkout via a relative `../` import.
 
 ## Finding the savegames
 
