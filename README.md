@@ -192,9 +192,9 @@ Every command that writes takes these two:
   ```
 
   `-o` is the short, single-letter form and `--output` the long one — the same flag either way
-  (`p.add_argument("-o", "--output", dest="out", ...)`), just POSIX's usual convention that a
-  one-letter option takes a single dash and a word-length one takes two, so `-o` and `--saves`
-  don't collide as `--s`/`--o` would if every flag had to spell out its name.
+  (`p.add_argument("-o", "--output", ...)`), just POSIX's usual convention that a one-letter
+  option takes a single dash and a word-length one takes two, so `-o` and `--saves` don't
+  collide as `--s`/`--o` would if every flag had to spell out its name.
 
 `--dry-run` and `-o` combine, too: `--dry-run -o FILE` previews what *would* be written to `FILE`
 without writing it, same as any other `--dry-run`.

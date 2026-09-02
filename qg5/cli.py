@@ -152,7 +152,7 @@ def commit(s, path, a, lines, verify=None):
         print("  --dry-run: nothing written")
         return 0
 
-    out = getattr(a, "out", None)
+    out = getattr(a, "output", None)
     if out:
         s.write(out)
         bak = None
@@ -708,7 +708,7 @@ def _blank_save():
 
 
 def cmd_new(a):
-    path = getattr(a, "out", None) or resolve.new_save_path(a.save, a.saves)
+    path = getattr(a, "output", None) or resolve.new_save_path(a.save, a.saves)
     s = _blank_save()
     lines = ["%s  ->  new save from the blank template (Thief, Nob Hill, right after Erasmus'"
              % os.path.basename(path),
@@ -758,7 +758,7 @@ def add_common(p, save=True, override=False):
     p.add_argument("--dry-run", action="store_true",
                    default=argparse.SUPPRESS if override else False,
                    help="report the change, write nothing")
-    p.add_argument("-o", "--output", dest="out", metavar="FILE",
+    p.add_argument("-o", "--output", metavar="FILE",
                    default=argparse.SUPPRESS if override else None,
                    help="write here instead of editing SAVE in place")
 
