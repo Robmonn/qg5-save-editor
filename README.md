@@ -1,4 +1,4 @@
-# Quest for Glory V savegame editor
+# Quest for Glory V Savegame Editor
 
 Edit a `.QG5` savegame by name, not by hex offset.
 
@@ -28,7 +28,7 @@ Edits go in place, the previous version is kept as a `.bak` file, and `edit SAVE
 The tool re-reads what it wrote and reports what actually happened; it refuses to touch a save it
 cannot parse completely, because an incomplete parse would drop the bytes it did not model.
 
-## What `edit SAVE set` can change
+## What `set` can change
 
 One command covers stats, skills, spells, story flags and the odds and ends. Several assignments in
 one call are fine, and `--dry-run` previews any of them without writing.
@@ -181,7 +181,6 @@ relaxed about it, since its `set` is optional rather than one of several require
 | `qg5/data/*.json` | **checked in**: names, and every room's arrival points |
 | `qg5/data/Blank_Save.QG5` | **checked in**: the blank template `new` starts from |
 | `build.py` | builds `dist/qg5save` |
-| `tests/` | the test suite |
 
 `qg5/data/*.json` is checked in precisely so the editor builds and runs without the game
 installed — the tables are baked ahead of time, elsewhere, and shipped as part of the checkout.
