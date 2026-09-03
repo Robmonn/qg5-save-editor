@@ -4,6 +4,12 @@ Deliberately separate from `format.py`: the parser should not know how anything 
 fuller research-oriented dump -- which prints far more, including sections this tool has no
 business editing -- stays elsewhere.  What is here is the player-facing view:
 who you are, what you are carrying, where you are, how far you have got.
+
+"How far you have got" is the `rite` row, and it is derived rather than read: the engine stores no
+Rite number, so the save's own `fRite*`/`pfRite*` flags are matched against the eight presets the
+dead cheat console left behind (WIP-GAMEPLAY-ENGINE.md 2.118c).  153 of the 154 saves in this
+repo's corpus match exactly one; the one that does not is a hand-edited file with every Rite flag
+forced on, which is a state the game never writes.
 """
 import os, struct, json
 
@@ -41,6 +47,7 @@ def summary(s):
         "day": day, "time": hhmm,
         "purse": s.purse(),
         "bank": struct.unpack_from("<I", s.engine, fmt.ENGINE_GOLD)[0],
+        "rite": (lambda r: {"index": r[0], "name": r[1]} if r else None)(s.rite()),
         "score": struct.unpack_from("<I", s.blob, fmt.BLOB_SCORE)[0],
         "experience": struct.unpack_from("<I", s.blob, fmt.BLOB_XP_TOTAL)[0],
         "stats": dict(zip(fmt.STAT_NAMES, st)),
@@ -79,7 +86,9 @@ def render(s, verbose=False):
     L.append("  in %s (room %d)" % (d["room"]["name"], d["room"]["id"]))
     L.append("  health %d/%d   stamina %d   mana %d   purse %d   bank %d"
              % (d["health"], d["max_health"], d["stamina"], d["mana"], d["purse"], d["bank"]))
-    L.append("  score %d   experience %d" % (d["score"], d["experience"]))
+    L.append("  score %d   experience %d   story: %s"
+             % (d["score"], d["experience"],
+                d["rite"]["name"] if d["rite"] else "no Rite state matches its flags"))
     L.append("")
     L.append("  stats")
     row = []

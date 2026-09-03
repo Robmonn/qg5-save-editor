@@ -52,7 +52,7 @@ USAGE
 EDIT VERBS  (qg5save edit SAVE <verb> ...)
   add    ITEM [xN]        add an item, by name or id
   remove ITEM             remove an item
-  set    FIELD=N          a stat, spell, flag, bank, purse, model, class, time or name
+  set    FIELD=N          a stat, spell, flag, bank, purse, model, class, rite, time or name
   belt   SLOT ITEM        put an item on quick-use slot 0-8
   equip  SLOT ITEM        sword | shield | helmet | armour | amulet
   warp   ROOM             move the hero to another room, in bounds
@@ -69,6 +69,7 @@ EXAMPLES
   qg5save edit newguy add 101133 x5 --to "hydra chest"
   qg5save edit newguy set Strength=500 bank=5000
   qg5save edit newguy set fBankGateOpen
+  qg5save edit newguy set rite=5              # jump the story to In Rite Five, the team's own preset
   qg5save edit newguy set name=Valeria        # renaming is a separate, ordinary edit
   qg5save show newguy                         # or `newguy show` -- SAVE may go either side
   qg5save ls                                  # the savegame names to use for SAVE
@@ -312,6 +313,8 @@ def resolve_field(text):
         return "score", None
     if low in ("xp", "experience", "experience points", "experiencepoints"):
         return "xp", None
+    if low in ("rite", "rites", "chapter"):
+        return "rite", None
     stats = {i: n for i, n in enumerate(STAT_NAMES)}
     try:
         return "stat", STAT_NAMES[resolve.lookup(text, stats, "stat")]
@@ -326,7 +329,7 @@ def resolve_field(text):
     return "flag", resolve.lookup(
         text, flags, "field",
         "qg5save find %s   (fields are the 16 stats, 29 spells, 727 flags, "
-        "bank, purse, name, model, scale, class, day, time, score, experience)"
+        "bank, purse, name, model, scale, class, rite, day, time, score, experience)"
         % text.split()[0])
 
 
@@ -391,6 +394,24 @@ def parse_class(text):
                                "Classless" % text)
         bits |= resolve.lookup(name, CLASS_TABLE, "class")
     return bits
+
+
+#: The eight Rite states, as `set rite=` accepts them: by number (0-7, where 0 is Before Rite One
+#: and 5 is In Rite Five) or by any unambiguous part of the name.
+RITE_TABLE = {k: n for k, (n, _ids) in enumerate(names.RITES)}
+
+
+def parse_rite(text):
+    """`5`, `In Rite Five`, `five`, `before` -> the Rite state's index 0-7."""
+    t = (text or "").strip()
+    if not t:
+        raise ResolveError("rite needs a value, e.g. rite=5   (0-7, or a name like 'In Rite Five')")
+    if t.isdigit():
+        if int(t) in RITE_TABLE:
+            return int(t)
+        raise ResolveError("rite=%s is not a Rite state - they are 0-7, where 0 is %s and 7 is %s"
+                           % (t, RITE_TABLE[0], RITE_TABLE[7]))
+    return resolve.lookup(t, RITE_TABLE, "Rite state")
 
 
 def apply_set(s, assignments):
@@ -491,6 +512,29 @@ def apply_set(s, assignments):
             s.set_xp(n)
             lines.append("  experience = %d   (lifetime accumulator, the journal's \"Experience "
                          "Points\")" % n)
+        elif kind == "rite":
+            k = parse_rite(value)
+            name, ids = names.RITES[k]
+            on, off, same = s.set_rite(k)
+            lines.append("  rite = %d (%s)   %d flag(s) set, %d cleared, %d already right"
+                         % (k, name, on, off, same))
+            lines.append("    This is the developers' own preset - the flag state the cheat "
+                         "console's own Rite button")
+            lines.append("    would have written (WIP-GAMEPLAY-ENGINE.md 2.118c). The engine "
+                         "stores no Rite number; the")
+            lines.append("    Rite *is* the flag state, which is why this is %d flags and not one "
+                         "field." % len(ids))
+            lines.append("    Every fRite*/pfRite* flag now matches the preset exactly, so going "
+                         "backwards works;")
+            lines.append("    every other flag in it is turned on, and nothing else is turned "
+                         "off - so a save keeps")
+            lines.append("    side content this preset does not mention.")
+            lines.append("    note: the presets are *maximal* - everything available up to that "
+                         "point done, optional")
+            lines.append("    puzzle flags included - so this is further along than a player "
+                         "reaching that Rite normally is.")
+            lines.append("    It does not move the hero: `warp` separately if the room you are "
+                         "in belongs to an earlier Rite.")
         elif kind == "day":
             struct.pack_into("<I", s.engine, ENGINE_DAY, int(value))
             lines.append("  day = %s" % value)
@@ -669,7 +713,8 @@ def cmd_find(a):
         tables.append(("container", names.PLACES))
     if not (a.flags or a.rooms or a.containers or a.items):
         tables += [("flag", {i: n for i, n in enumerate(names.FLAGS)}),
-                   ("room", names.ROOMS), ("container", names.PLACES)]
+                   ("room", names.ROOMS), ("container", names.PLACES),
+                   ("Rite state", RITE_TABLE)]
     total = 0
     for kind, table in tables:
         hits = resolve.search(text, table)

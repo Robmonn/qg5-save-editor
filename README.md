@@ -8,6 +8,7 @@ qg5save new mysave set model=Elsa Strength=500
 qg5save edit mysave add "health potion" x100
 qg5save edit mysave set Strength=500 bank=5000
 qg5save edit mysave set time=23:00
+qg5save edit mysave set rite=5
 qg5save edit mysave warp "Arena Grounds"
 qg5save mysave show
 ```
@@ -44,6 +45,7 @@ one call are fine, and `--dry-run` previews any of them without writing.
 | `model` | `model=Elsa` | which character/monster you render as; only `Hero`, `Elsa` and `Magnum` are playable — anything else warns that it has no player-control animations |
 | `scale` | `scale=2x` | the character's size as a multiple of normal: `scale=1` (normal), `scale=2x`/`scale=200%` (double), `scale=.5` (half) |
 | `class` | `class=Wizard` | `Fighter`, `Wizard`, `Thief`, `Paladin` or `Classless`; sets which class's stat/spell floors and Honor rules apply — see below |
+| `rite` | `rite=5` | which of the Rites of Rulership the story is in: `0`–`7` (0 is Before Rite One), or a name like `"In Rite Five"`. Writes the developers' own preset — see below |
 | `day` | `day=5` | the calendar day |
 | `time` | `time=23:00` | time of day |
 | `score` | `score=1000` | the Deeds journal's Score ("Puzzle Points"); the journal screen's own display caps at 1000, but a higher value is stored and read back fine — it just can't be *seen* to exceed 1000 |
@@ -106,6 +108,33 @@ It writes the engine's clock, which is seconds past midnight as a 64-bit float �
 this should be enough to bring a room up at night without playing through to it. **That last part
 has not been checked in the running game**, so treat the lighting as the expected effect rather
 than a promised one; the clock and day themselves do round-trip.
+
+## Jumping the story to a Rite
+
+```sh
+qg5save edit mysave set rite=5          # In Rite Five
+qg5save edit mysave set rite="in rite two"
+qg5save show mysave                     # ... the header now says `story: In Rite Five`
+```
+
+**The game stores no Rite number.** Which Rite you are in *is* your flag state, so this writes a
+whole set of flags rather than one field — and the sets are not this tool's invention. Quest for
+Glory V shipped with the development team's own cheat console still described in the executable
+(its code deleted, its data not), and among that data are eight lists of flags, one per Rite state,
+that the console's own Rite buttons wrote. Those eight lists are what `set rite=` applies.
+
+Two things to know about them:
+
+* **They are maximal.** Each is "everything available up to that point, done" — optional puzzle
+  flags included — so a save set to Rite Five is further along than a player who has just reached
+  Rite Five normally.
+* **The rule is asymmetric, so going backwards is safe.** Every `fRite*`/`pfRite*` story flag ends
+  up exactly as the preset has it, set or clear; every other flag in the preset is turned *on*, and
+  nothing else is ever turned off. So `set rite=2` on a Rite Five save moves the story back without
+  throwing away side content you had done.
+
+It does not move the hero — `warp` separately if you are standing somewhere that belongs to a
+different part of the story.
 
 ## Getting it
 

@@ -51,6 +51,16 @@ ROOMS = {int(k): v for k, v in _names["rooms"].items()}
 #: to move the live-room marker with the hero -- see `Save.warp` and SOLVED-GAMEPLAY.md 2.92c-i.
 SLOTS = {int(k): v for k, v in _names["slots"].items()}
 
+#: The eight Rite states, in order: `[{"name": "In Rite Three", "flags": [flag index, ...]}]`.
+#: These are the developers' own presets, lifted out of the dead cheat console in `QfG5.exe`: the
+#: console's eight Rite buttons each wrote one complete flag state, and while the code that did it
+#: was deleted, the lists were not (WIP-GAMEPLAY-ENGINE.md 2.118c).  `Save.set_rite` writes one.
+RITES = [(r["name"], list(r["flags"])) for r in _names["rites"]]
+
+#: The flags that say where in the story a save is - every `fRite*`/`pfRite*` name.  `set_rite`
+#: makes these match its preset exactly, and adds (never removes) everything else in the preset.
+RITE_FLAGS = {i for i, n in enumerate(FLAGS) if n.startswith(("fRite", "pfRite"))}
+
 #: the 29 spell sprite ids, in the order of the level array at blob + 0x1B4.
 SPELL_IDS = [i for i in sorted(ITEMS) if 101500 <= i <= 101528]
 

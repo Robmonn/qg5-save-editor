@@ -352,6 +352,50 @@ class Save:
         byte = self.engine[i // 8]
         self.engine[i // 8] = (byte | (1 << (i % 8))) if on else (byte & ~(1 << (i % 8)))
 
+    def set_flag_index(self, i, on=True):
+        """Set or clear flag `i` by bit index rather than by name."""
+        byte = self.engine[i // 8]
+        self.engine[i // 8] = (byte | (1 << (i % 8))) if on else (byte & ~(1 << (i % 8)))
+
+    def rite(self):
+        """-> (index, name) of the Rite state this save's story flags match, or None.
+
+        The engine stores no Rite number: the Rite *is* the flag state (2.118c).  So this reads
+        the save's `fRite*`/`pfRite*` flags and finds the preset whose own story flags are the
+        same set.  A save mid-Rite matches exactly one; a save whose story flags match none - an
+        edited one, or a state the presets do not cover - gets None rather than a guess.
+        """
+        have = {i for i in _names.RITE_FLAGS if self.engine[i // 8] >> (i % 8) & 1}
+        for k, (name, ids) in enumerate(_names.RITES):
+            if have == (set(ids) & _names.RITE_FLAGS):
+                return k, name
+        return None
+
+    def set_rite(self, k):
+        """Put the story into Rite state `k` (0 = Before Rite One .. 7 = In Rite Seven).
+
+        Writes the developers' own preset for that state - the flag list the dead cheat console's
+        Rite button would have written (2.118c) - under one rule, so that going *backwards* works
+        without throwing away a player's other progress:
+
+          * every `fRite*`/`pfRite*` story flag ends up exactly as the preset has it, set or
+            clear, so the game's notion of where you are in the Rites is the preset's;
+          * every other flag in the preset is turned **on**, and no other flag is ever turned off.
+
+        -> (turned on, turned off, already right).
+        """
+        _name, ids = _names.RITES[k]
+        want, on, off, same = set(ids), 0, 0, 0
+        for i in sorted(want | _names.RITE_FLAGS):
+            target = i in want
+            now = bool(self.engine[i // 8] >> (i % 8) & 1)
+            if now == target:
+                same += 1
+                continue
+            self.set_flag_index(i, target)
+            on, off = on + target, off + (not target)
+        return on, off, same
+
     def set_gold(self, amount):
         """Set the *bank* balance (engine_state + 1232).  See set_purse for coin in hand."""
         struct.pack_into("<I", self.engine, ENGINE_GOLD, amount)
