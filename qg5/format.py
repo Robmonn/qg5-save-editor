@@ -292,8 +292,11 @@ class Save:
 
         ro = mo + self.map_len
         self.room = struct.unpack_from("<I", self.tail, ro)[0]
-        self.room_len = struct.unpack_from("<I", self.tail, ro + 4)[0]
-        self._add("current_room", t + ro, 8, (self.room, self.room_len))
+        # Not a length: the `u32` after the room id is the index of the *view* - the panorama
+        # camera station - the hero is standing in.  The engine reads it here and hands it to
+        # `Room::SetView` once the room is up (`WIP-GAMEPLAY-ENGINE.md` §2.121b).
+        self.room_view = struct.unpack_from("<I", self.tail, ro + 4)[0]
+        self._add("current_room", t + ro, 8, (self.room, self.room_view))
         self._add("trailer", t + ro + 8, len(self.tail) - ro - 8, self.tail[ro + 8:])
 
     # --- editing ---
@@ -656,7 +659,7 @@ class Save:
         mo = MAP_OFF + 4
         out += self.tail[MAP_OFF:mo + self.map_len]
         ro = mo + self.map_len
-        out += struct.pack("<2I", self.room, self.room_len)
+        out += struct.pack("<2I", self.room, self.room_view)
         out += self.tail[ro + 8:]
         return bytes(out)
 
