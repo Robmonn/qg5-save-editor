@@ -525,8 +525,14 @@ class Save:
         roster is empty -- the trailer still gets written), or `None` if the room needs no entry
         state at all, which is every room but four.  Callers must tell `[]` from `None`: the first
         wrote a trailer and the second did not.
+
+        Room 200 carries a day and a night template: its visible population is driven by this very
+        trailer (2.122, confirmed by an isolating test in the real engine), so this reads the
+        save's own clock and picks between them via `_names.room_entry`'s `clock` argument -- the
+        save keeps whichever population its own hour implies rather than always the noon one.
         """
-        entry = _names.room_entry(room_id)
+        clock = struct.unpack_from("<d", self.engine, ENGINE_CLOCK)[0]
+        entry = _names.room_entry(room_id, clock=clock)
         if entry is None:
             return None
 
