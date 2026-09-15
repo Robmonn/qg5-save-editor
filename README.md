@@ -136,6 +136,29 @@ Two things to know about them:
 It does not move the hero — `warp` separately if you are standing somewhere that belongs to a
 different part of the story.
 
+## What `warp` can and cannot initialise
+
+`warp` makes a save *look like it was saved in the destination room*: it writes a real arrival
+position, moves the saved live-room marker, and, where the editor has a measured room-entry
+template, rebuilds the saved trailer and objects that template requires. This is enough for the
+known Town Square and combat-map cases, where a room trailer names objects that must exist in the
+save.
+
+It **does not run the room's code**. Room entry also creates temporary engine and room-DLL objects
+that are never written into a save, and their setup can depend on the current flags, character, or
+time. No offline save edit can reproduce those live-only allocations in general.
+
+The Apothecary (room 310) is the important known limitation: normal entry calculates Salim's
+conversation-topic selector, while a save warped directly there can leave that selector at zero.
+Choosing **Talk to Salim** then asks for a nonexistent dialogue tree and can show an empty page or
+crash. Leaving and entering the Apothecary normally lets its room code initialise the selector.
+
+So treat `warp` as a useful position and save-state tool, not as an equivalent of walking through a
+door. If a room's NPCs, dialogue, or scripted scene misbehaves after a warp, leave it and re-enter
+normally before assuming the save is corrupt. A fully reliable "warp and enter" feature would need
+the running game to invoke its own room-change path; it cannot be implemented by editing a `.QG5`
+file alone.
+
 ## Getting it
 
 Download `qg5save` from the [latest release](https://github.com/Robmonn/qg5-save-editor/releases/latest)
