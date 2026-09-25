@@ -520,7 +520,7 @@ def apply_set(s, assignments):
                          % (k, name, on, off, same))
             lines.append("    This is the developers' own preset - the flag state the cheat "
                          "console's own Rite button")
-            lines.append("    would have written (WIP-GAMEPLAY-ENGINE.md 2.118c). The engine "
+            lines.append("    would have written (SOLVED-GAMEPLAY-ENGINE.md 2.118c). The engine "
                          "stores no Rite number; the")
             lines.append("    Rite *is* the flag state, which is why this is %d flags and not one "
                          "field." % len(ids))

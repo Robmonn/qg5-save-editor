@@ -54,7 +54,7 @@ SLOTS = {int(k): v for k, v in _names["slots"].items()}
 #: The eight Rite states, in order: `[{"name": "In Rite Three", "flags": [flag index, ...]}]`.
 #: These are the developers' own presets, lifted out of the dead cheat console in `QfG5.exe`: the
 #: console's eight Rite buttons each wrote one complete flag state, and while the code that did it
-#: was deleted, the lists were not (WIP-GAMEPLAY-ENGINE.md 2.118c).  `Save.set_rite` writes one.
+#: was deleted, the lists were not (SOLVED-GAMEPLAY-ENGINE.md 2.118c).  `Save.set_rite` writes one.
 RITES = [(r["name"], list(r["flags"])) for r in _names["rites"]]
 
 #: The flags that say where in the story a save is - every `fRite*`/`pfRite*` name.  `set_rite`

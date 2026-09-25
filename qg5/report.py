@@ -7,7 +7,7 @@ who you are, what you are carrying, where you are, how far you have got.
 
 "How far you have got" is the `rite` row, and it is derived rather than read: the engine stores no
 Rite number, so the save's own `fRite*`/`pfRite*` flags are matched against the eight presets the
-dead cheat console left behind (WIP-GAMEPLAY-ENGINE.md 2.118c).  153 of the 154 saves in this
+dead cheat console left behind (SOLVED-GAMEPLAY-ENGINE.md 2.118c).  153 of the 154 saves in this
 repo's corpus match exactly one; the one that does not is a hand-edited file with every Rite flag
 forced on, which is a state the game never writes.
 """
