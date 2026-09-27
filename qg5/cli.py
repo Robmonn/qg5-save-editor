@@ -33,14 +33,15 @@ from .format import (Save, STAT_NAMES, EQUIP_SLOTS, ENGINE_GOLD, ENGINE_DAY, ENG
                      CLASS_TABLE, class_name)
 from .resolve import ResolveError
 
-#: The three character models the game's own move-set data actually supports playably: Elsa's
+#: The character models the game's own move-set data supports playably, baked from the clip count
+#: (`names.PLAYABLE`: a full 100-clip bank, which only 10 Hero, 20 Elsa and 25 Magnum have). Elsa's
 #: first 24 clips mirror the Hero's one-for-one, so she walks, runs, fights and blocks correctly
 #: and can additionally fire a bow the Hero has no animation for; Magnum's table was never
 #: finished to match and is missing moves (e.g. BLOCK03) that the other two carry, so he plays the
 #: wrong animation for almost everything past the basics (docs/FACTS.md, "Elsa and Magnum were
 #: meant to be playable...").  Every other model id is an NPC/monster mesh with no player-control
 #: animation set at all, so `new ... as X` only offers these three.
-PLAYABLE = {10: "Hero", 20: "Elsa", 25: "Magnum"}
+PLAYABLE = names.PLAYABLE
 
 HELP = """qg5save - Quest for Glory V savegame editor
 
@@ -471,8 +472,9 @@ def apply_set(s, assignments):
                 lines.append("    wrong animation for almost everything past the basics "
                              "(FACTS.md, \"Elsa and Magnum...\")")
             elif mid not in PLAYABLE:
+                who = list(PLAYABLE.values())
                 lines.append("    note: %s has no player-control animation set at all -- only "
-                             "Hero, Elsa and Magnum do" % names.CHARS.get(mid, "?"))
+                             "%s and %s do" % (names.CHARS.get(mid, "?"), ", ".join(who[:-1]), who[-1]))
         elif kind == "scale":
             mult = parse_scale(value)
             s.set_scale(mult * SCALE_NORMAL)

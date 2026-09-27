@@ -36,8 +36,13 @@ FLAGS = list(_names["flags"])
 #: container index 0-15 -> name; 0 is the hero's own inventory.
 PLACES = {int(k): v for k, v in _names["places"].items()}
 
-#: model id -> character name (10 Hero, 20 Elsa, 25 Magnum are the playable ones).
+#: model id -> character name, from docs/CHARACTERS.md's master table.
 CHARS = {int(k): v for k, v in _names["chars"].items()}
+
+#: model id -> name for the playable models: the ones whose clip bank holds all 100 slots, a
+#: player character's move set (CHARACTERS.md's Playable column; 10 Hero, 20 Elsa, 25 Magnum).
+#: `.get` only so gen_qg5save_data.py, which imports this package, can bake a table that lacks it.
+PLAYABLE = {m: CHARS[m] for m in _names.get("playable", [])}
 
 #: room id -> name.
 ROOMS = {int(k): v for k, v in _names["rooms"].items()}

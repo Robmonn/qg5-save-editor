@@ -1102,6 +1102,11 @@
   "8": "Front-Left Minos Alcove",
   "9": "Mid-Left Minos Alcove"
  },
+ "playable": [
+  10,
+  20,
+  25
+ ],
  "rites": [
   {
    "flags": [
