@@ -8,13 +8,9 @@ carry for the handful of rooms that need them (room 200 today), so `warp` can re
 of a room's entry state together rather than stranding a handle with nothing on the end of it.
 
 `data/placements.json` is baked the same way: it is what lets `warp` put the hero on a real
-arrival point without needing the game's extracted room files at runtime. One rule, one marked
-fallback: the baked spot is the placement index some real incoming door names in the exit graph
-(`source == "door"`, 16 rooms), and a room no exit ever points at keeps placement 0
-(`source == "default"`, 95 rooms) -- an ordinary floor point, not a verified doorway. Each row
-carries its index and its source so a caller can tell the two apart (WIP-GAMEPLAY.md 2.94; the
-door rule moves 8 of 111 rooms against always-0, and neither rule has anything to do with the
-room-200 crash, which SOLVED-GAMEPLAY.md 2.92c settled as a dangling object handle).
+arrival point without needing the game's extracted room files at runtime. Every row is the room's
+entry point 0, which is where the engine itself lands the hero on a room change that names no
+other spot -- the cheat picker and a new game both do (WIP-GAMEPLAY-ENGINE.md 2.121f).
 """
 import json, pkgutil
 
@@ -132,29 +128,14 @@ _placements = None
 def placement(room_id):
     """-> (x, y, z, angle, region), a room's baked arrival point, or None if it ships no RGD.
 
+    The arrival point is the room's entry point 0 (WIP-GAMEPLAY-ENGINE.md 2.121f).
     Rooms 704/706/707 are named but never shipped, so None is a real answer.
-    `placement_source` says which rule produced the row.
     """
-    row = _placement_row(room_id)
-    return tuple(row[:5]) if row is not None else None
-
-
-def placement_source(room_id):
-    """-> (placement index, "door" | "default"), or None for a room that ships no RGD.
-
-    "door" means some real incoming exit names this placement as its arrival; "default" means no
-    exit names this room at all and it fell back to placement 0, which is an ordinary floor point
-    rather than a doorway (WIP-GAMEPLAY.md 2.89, 2.94).
-    """
-    row = _placement_row(room_id)
-    return (row[5], row[6]) if row is not None else None
-
-
-def _placement_row(room_id):
     global _placements
     if _placements is None:
         _placements = _load("placements.json")
-    return _placements.get(str(room_id))
+    row = _placements.get(str(room_id))
+    return tuple(row) if row is not None else None
 
 
 def slot(room_id):

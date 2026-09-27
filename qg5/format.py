@@ -571,16 +571,13 @@ class Save:
         return installed
 
     def warp(self, room_id):
-        """Move the hero to another room, landing him on that room's own default RGD arrival point.
+        """Move the hero to another room, landing him on that room's entry point 0.
 
-        A placement's vector/region/angle is a quad the engine itself arrives on when you walk
-        through an exit (2.14). Placement 0 is NOT reliably a doorway (2.89 -- most placements are
-        NPC marks or floor points, not arrivals), so the baked table uses, for each room, the
-        placement index some real incoming door actually names in the exit graph (16 rooms),
-        falling back to placement 0 for the 95 rooms no exit points at; `names.placement_source`
-        says which of the two a room got (2.94, `gen_qg5save_data.py`). Neither rule is a crash
-        fix - room 200 crashes on its own real door as readily as on placement 0, and 2.92c
-        settled that crash as a dangling object handle. Setting the room id alone is NOT enough
+        A placement's vector/region/angle is a quad the engine itself arrives on (2.14). Entry
+        point 0 is the one it uses when a room change names no other: the cheat picker and a new
+        game both pass 0 as the arrival entry point (WIP-GAMEPLAY-ENGINE.md 2.121f), so `warp`
+        lands where the picker does. It is not a crash fix - 2.92c settled room 200's crash as
+        a dangling object handle. Setting the room id alone is NOT enough
         and strands the hero out of bounds - that is what TEST7 and TEST8 did in the real engine
         (2.26d).
 
