@@ -619,8 +619,13 @@ def cmd_equip(a):
 # `gen_qg5save_data.py` will scan it and this room stops being the empty-roster case.
 COMBAT_MAPS = set()
 
-# Rooms a save may not name at all.  **Empty** - room 200 Town Square was the only member, and
-# the reason it crashed is now known and fixed rather than avoided (SOLVED-GAMEPLAY.md 2.92c).
+# Rooms `warp` refuses, with the reason.  Room 795 Underwater Shoreline is the one member
+# (2026-10-31, SOLVED-GAMEPLAY-EDITING.md 2.93h): its DLL restores three monster groups from a
+# 164-byte saved span that `install_room_entry` has no template for, so a warped save hands it
+# the previous room's trailer as group counts and the stock Room795 setup writes past the end of
+# memory on load (0x100025BA).  An empty 164-byte span would probably load, as 762's empty roster
+# does (2.93f), but that is untested; until it is, refuse.  Room 200 Town Square was a member
+# once, and the reason it crashed is now known and fixed rather than avoided (2.92c).
 #
 # The history is worth keeping, because it is a trap any future refusal should be tested against.
 # Room 200 is an ordinary walkable city room with its own ROM, RGD and DLL, and eight rounds of
@@ -640,7 +645,11 @@ COMBAT_MAPS = set()
 # The corpus had said "no savegame names room 200" (0 of 91, against 31 in its three neighbours),
 # which read as evidence the room was unenterable.  It was not: it is a hub nobody happens to save
 # in, and the absence proved nothing.  Weigh a corpus absence accordingly next time.
-UNENTERABLE = set()
+UNENTERABLE = {
+    795: "its DLL restores three monster groups from saved data that warp cannot write, and\n"
+         "  reads the previous room's leftovers as counts: it crashes on load (2.93h).  Enter\n"
+         "  the Underwater Shoreline in game, from a sea encounter, instead",
+}
 
 
 def cmd_warp(a):
@@ -675,9 +684,8 @@ def cmd_warp(a):
         raise ResolveError("room %d (%s) ships no RGD, so it has no arrival point and the hero\n"
                            "  cannot be safely placed there" % (room, names.room(room)))
     if room in UNENTERABLE:
-        raise ResolveError(
-            "room %d (%s) crashes the game when a save names it."
-            % (room, names.room(room)))
+        raise ResolveError("room %d (%s) cannot be warped into: %s"
+                           % (room, names.room(room), UNENTERABLE[room]))
     v, ang, reg = s.warp(room)
     lines = ["%s  ->  %s (room %d)" % (os.path.basename(path), names.room(room), room),
              "  at (%.2f, %.2f, %.2f) facing %.3f rad, region %d" % (v[0], v[1], v[2], ang, reg),
