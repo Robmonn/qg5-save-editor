@@ -42,7 +42,10 @@ HERO_OFF     = 1536      # hero object (u32 size, then hero state); name "Hero" 
 EQUIP_OFF    = 1648      # belt[9], selected, selected_flag, equipped[5]
 MAP_OFF      = 1712      # u32 size + data
 N_OBJ_ROOMS  = 133
-EQUIP_SLOTS  = ["sword", "shield", "helmet", "armour", "amulet"]
+# Order on disk. Index 2 is ARMOUR and index 3 HELMET: every engine-written save with armour on
+# holds it at index 2 (SOLVED-GAMEPLAY-SAVEGAME.md 2.15e); the old helmet/armour order made
+# "equip armour" write into the helmet slot (invisible head, all helmets drawn in the preview).
+EQUIP_SLOTS  = ["sword", "shield", "armour", "helmet", "amulet"]
 
 # offsets confirmed by controlled save pairs
 ENGINE_GOLD  = 1232      # u32 - the BANK balance.  500 -> 999 across the 999-coins pair, and TEST1

@@ -55,7 +55,7 @@ EDIT VERBS  (qg5save edit SAVE <verb> ...)
   remove ITEM             remove an item
   set    FIELD=N          a stat, spell, flag, bank, purse, model, class, rite, time or name
   belt   SLOT ITEM        put an item on quick-use slot 0-8
-  equip  SLOT ITEM        sword | shield | helmet | armour | amulet
+  equip  SLOT ITEM        sword | shield | armour | helmet | amulet
   warp   ROOM             move the hero to another room, in bounds
   undo                    restore the .bak this tool wrote
 
@@ -919,7 +919,7 @@ def build_parser():
 
     p = edit_sub.add_parser("equip", help="equip an item")
     add_common(p, save=False)
-    p.add_argument("slot", metavar="SLOT", help="sword | shield | helmet | armour | amulet")
+    p.add_argument("slot", metavar="SLOT", help="sword | shield | armour | helmet | amulet")
     p.add_argument("item", nargs="+", metavar="ITEM", help="item name or id, or 'none' to clear")
     p.set_defaults(fn=cmd_equip)
 
