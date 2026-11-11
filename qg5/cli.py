@@ -77,6 +77,8 @@ EXAMPLES
   qg5save find potion                         # the item, flag and room names to use
 
 Edits SAVE in place and keeps SAVE.QG5.bak. Use --dry-run to preview.
+Saves from the 1999 Sifnos demo number their flags one higher from bit 6: they are detected by
+location (a qfg5demo-1999-01-15 install); elsewhere pass --build demo1999.
 `qg5save edit SAVE <verb> --help` for one verb's full options."""
 
 
@@ -813,6 +815,10 @@ def add_common(p, save=True, override=False):
     p.add_argument("-o", "--output", metavar="FILE",
                    default=argparse.SUPPRESS if override else None,
                    help="write here instead of editing SAVE in place")
+    p.add_argument("--build", choices=("auto",) + names.BUILDS,
+                   default=argparse.SUPPRESS if override else "auto",
+                   help="flag numbering: retail, or demo1999 (one extra flag at bit 6); "
+                        "auto picks demo1999 for a save inside a qfg5demo-1999-01-15 install")
 
 
 def build_parser():
@@ -976,6 +982,12 @@ def main(argv=None):
         print(HELP)
         return 0
     try:
+        build = getattr(a, "build", "auto")
+        if build == "auto":
+            build = "retail"
+            if getattr(a, "save", None) and a.cmd != "new":
+                build = names.build_for_path(resolve.save_path(a.save, a.saves))
+        names.use_build(build)
         return a.fn(a)
     except ResolveError as e:
         print("error: %s" % e, file=sys.stderr)

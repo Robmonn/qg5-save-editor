@@ -12,7 +12,8 @@ arrival point without needing the game's extracted room files at runtime. Every 
 entry point 0, which is where the engine itself lands the hero on a room change that names no
 other spot -- the cheat picker and a new game both do (WIP-GAMEPLAY-ENGINE.md 2.121f).
 """
-import json, pkgutil
+import json
+import os, pkgutil
 
 
 def _load(name):
@@ -61,6 +62,37 @@ RITES = [(r["name"], list(r["flags"])) for r in _names["rites"]]
 #: The flags that say where in the story a save is - every `fRite*`/`pfRite*` name.  `set_rite`
 #: makes these match its preset exactly, and adds (never removes) everything else in the preset.
 RITE_FLAGS = {i for i, n in enumerate(FLAGS) if n.startswith(("fRite", "pfRite"))}
+
+#: Flag numbering by build.  The 1999 two-room Sifnos demo's exe (linked 1999-01-15) keeps one
+#: flag retail deleted, `f280Grapnel`, at bit 6, so every flag from bit 6 up sits one bit higher in
+#: a demo save (research SOLVED-GAMEPLAY-ENGINE.md 2.212: 729 of 729 retail names in order around it).
+BUILDS = ("retail", "demo1999")
+DEMO1999_EXTRA_FLAG = (6, "f280Grapnel")
+BUILD = "retail"
+
+
+def use_build(build):
+    """Renumber FLAGS, RITES and RITE_FLAGS in place for `build`; once per process, retail first."""
+    global BUILD
+    if build not in BUILDS:
+        raise ValueError("unknown build %r (one of %s)" % (build, ", ".join(BUILDS)))
+    if build == BUILD:
+        return
+    if BUILD != "retail":
+        raise ValueError("flag tables already renumbered for %s" % BUILD)
+    at, name = DEMO1999_EXTRA_FLAG
+    FLAGS.insert(at, name)
+    RITES[:] = [(n, [i + (i >= at) for i in ids]) for n, ids in RITES]
+    RITE_FLAGS.clear()
+    RITE_FLAGS.update(i for i, n in enumerate(FLAGS) if n.startswith(("fRite", "pfRite")))
+    BUILD = build
+
+
+def build_for_path(path):
+    """-> "demo1999" for a save inside the 1999 demo's install (a `qfg5demo-1999-01-15` directory), else "retail"."""
+    parts = os.path.normcase(os.path.abspath(path)).split(os.sep)
+    return "demo1999" if "qfg5demo-1999-01-15" in parts else "retail"
+
 
 #: the 29 spell sprite ids, in the order of the level array at blob + 0x1B4.
 SPELL_IDS = [i for i in sorted(ITEMS) if 101500 <= i <= 101528]

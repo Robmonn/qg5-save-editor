@@ -198,6 +198,13 @@ This repository ships no test suite of its own: the tests need the game's savega
 only exists in the private research repository this editor was extracted from, so they live there
 instead (`validate/test_qg5save_editor.py`), run against this checkout via a relative `../` import.
 
+## Saves from the 1999 demo
+
+The 1999 two-room Sifnos demo was built from a pre-release copy of the game that still had one
+flag retail deleted (`f280Grapnel`, bit 6), so its saves number every later flag one higher. A
+save inside a `qfg5demo-1999-01-15` install is read that way automatically; for a copy elsewhere, pass
+`--build demo1999` wherever `--dry-run` goes (`qg5save show copy --build demo1999`).
+
 ## Finding the savegames
 
 The examples below use `qg5save` — substitute `./qg5save` on macOS/Linux, `python qg5save` on
