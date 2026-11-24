@@ -691,7 +691,11 @@ def cmd_warp(a):
     v, ang, reg = s.warp(room)
     lines = ["%s  ->  %s (room %d)" % (os.path.basename(path), names.room(room), room),
              "  at (%.2f, %.2f, %.2f) facing %.3f rad, region %d" % (v[0], v[1], v[2], ang, reg),
-             "  entry point 0, where the game itself lands you (as the cheat picker does)"]
+             "  entry point 0, where the game itself lands you (as the cheat picker does)",
+             "  note: warp writes no saved state for this room, so its first load runs the room's",
+             "  restore path without it: props, doors and characters can be wrong, and talking or",
+             "  interacting can crash (2.32ec).  For a playtest, warp to a neighbouring room and",
+             "  walk in."]
     if s.installed == []:
         lines.append("  wrote this room's own trailer, an empty 16-slot monster roster -- no shore")
         lines.append("  encounter has ever been captured here, and an empty one loads (2.93f)")
