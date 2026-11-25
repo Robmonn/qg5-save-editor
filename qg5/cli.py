@@ -547,10 +547,10 @@ def apply_set(s, assignments):
             struct.pack_into("<d", s.engine, ENGINE_CLOCK, float(secs))
             lines.append("  time = %02d:%02d   (clock = %g seconds past midnight)"
                          % (secs // 3600, secs % 3600 // 60, float(secs)))
-            lines.append("    note: the clock is what the engine's main loop updates room "
-                         "lighting from, so this should be enough to")
-            lines.append("    put a room into night without playing to it - but that has not "
-                         "been checked in the running game yet.")
+            lines.append("    note: checked in game (2026-11-24, Town Square at 23:00, stock and rebuilt "
+                         "room alike): the")
+            lines.append("    room's night sounds play, but the palette stays daytime -- this does "
+                         "not make a room dark.")
 
     return lines, checks
 
