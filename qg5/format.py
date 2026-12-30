@@ -80,18 +80,17 @@ HERO_SCALE   = 104       # f32  0.0833333358 = 1/12 in all 40 corpus saves; the 
 SCALE_NORMAL = 1.0 / 12.0  # the raw value corresponding to "1x", ordinary human size
 
 # Player-blob layout, from QfG5.exe's own clamp and derived-stat routines.
-# 0x465520 clamps 16 u32 at +0x08 and 29 u32 at +0x1B4, both to 400; 0x465570 then computes the
-# derived stats, and matching its arithmetic against the original stat-formula notes names
+# 0x465520 clamps 16 u32 at +0x08 and 29 u32 at +0x1B4, both to 400, but only on
+# character import; 0x465570 then computes the derived stats, and matching its arithmetic against the original stat-formula notes names
 # five of the sixteen outright.
-BLOB_STATS      = 0x08   # 16 u32, each capped at 400
+BLOB_STATS      = 0x08   # 16 u32
 BLOB_NUM_STATS  = 16
-BLOB_SPELLS     = 0x1B4  # 29 u32, each capped at 400; same order as sprite ids 101500-101528
+BLOB_SPELLS     = 0x1B4  # 29 u32, same order as sprite ids 101500-101528
 BLOB_NUM_SPELLS = 29
-STAT_MAX        = 400    # the clamp in the exe's own routine - but see STAT_CEILING below:
-                         # this install's exe has that store NOPed out for the *stat* array, so
-                         # 400 does not bind on stats.  It is still live for the spell array.
-SPELL_MAX       = 400    # the spell clamp store is intact, so a level above 400 is knocked back
-                         # the first time the clamp runs
+STAT_MAX        = 400    # that clamp.  It runs only when the game imports a hero from an earlier
+                         # game, never on a save, so it does not bind here - see STAT_CEILING below
+SPELL_MAX       = 500    # where practice stops a spell, for every class: the spell level-up code
+                         # stores 500 when a level passes it (0x4C56C2)
 
 # The ceilings that actually bind in play, which are NOT 400.
 # Ordinary practice tops every ability and skill out at 500, except that each class
@@ -306,7 +305,7 @@ class Save:
     # which are carried through verbatim - so an edited save keeps whatever those held.
 
     def set_stat(self, name, value):
-        """Set one of the 16 named stats. The engine clamps to 400 on load."""
+        """Set one of the 16 named stats. Practice stops at `stat_ceiling`."""
         i = STAT_NAMES.index(name)
         struct.pack_into("<I", self.blob, BLOB_STATS + 4 * i, value)
         struct.pack_into("<I", self.blob, BLOB_STATS2 + 4 * i, value)

@@ -82,6 +82,13 @@ class EditorTest(unittest.TestCase):
                 self.assertEqual("restart the computer" in out, night)
                 self.assertIn(" at %s" % time.zfill(5), self.ok("show", "hero"))
 
+    def test_spell_warns_only_above_its_ceiling(self):
+        for level, warns in ((500, False), (501, True)):
+            with self.subTest(level=level):
+                out = self.ok("edit", "hero", "set", "Zap Spell=%d" % level)
+                self.assertEqual("no higher than 500" in out, warns)
+                self.assertEqual(dict(self.save().spells())["Zap Spell"], level)
+
     def test_set_flag_on_and_off(self):
         self.ok("edit", "hero", "set", "fBankGateOpen")
         self.assertTrue(self.flag("fBankGateOpen"))

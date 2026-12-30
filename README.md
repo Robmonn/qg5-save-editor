@@ -39,14 +39,14 @@ one call are fine, and `--dry-run` previews any of them without writing.
 | Field | Example | Notes |
 |---|---|---|
 | any of the 16 stats and skills | `Strength=500` | 500 is the practical ceiling, 550 if it's your class's own specialisation — the tool warns above that, because the engine re-derives an over-high stat downward on your first attack |
-| any of the 29 spells | `"Zap Spell"=300` | 400 is a live clamp: a higher level is knocked back when the save loads |
+| any of the 29 spells | `"Zap Spell"=300` | 500 is the ceiling for every class: casting trains a spell no higher, and the tool warns above that |
 | any of the 727 story flags | `fBankGateOpen`, `fDidTrap=off` | bare name turns it on; `=off`/`=0`/`=no` turns it off |
 | `bank` | `bank=5000` | the bank balance |
 | `purse` | `purse=900` | coin in hand |
-| `name` | `name=Valeria` | the character's display name (free text, not tied to which model you are) |
+| `name` | `name=Valeria` | the character's display name (free text, cut to 15 characters; not tied to which model you are) |
 | `model` | `model=Elsa` | which character/monster you render as; only `Hero`, `Elsa` and `Magnum` are playable — anything else warns that it has no player-control animations |
 | `scale` | `scale=2x` | the character's size as a multiple of normal: `scale=1` (normal), `scale=2x`/`scale=200%` (double), `scale=.5` (half) |
-| `class` | `class=Wizard` | `Fighter`, `Wizard`, `Thief`, `Paladin` or `Classless`; sets which class's stat/spell floors and Honor rules apply — see below |
+| `class` | `class=Wizard` | `Fighter`, `Wizard`, `Thief`, `Paladin` or `Classless`; sets which stats can train to 550, but does not raise any — see below |
 | `rite` | `rite=5` | which of the Rites of Rulership the story is in: `0`–`7` (0 is Before Rite One), or a name like `"In Rite Five"`. Writes the developers' own preset for the hero's class — see below |
 | `day` | `day=5` | the calendar day |
 | `time` | `time=23:00` | time of day |
@@ -85,12 +85,11 @@ wrong animation for almost everything past the basics.
 `class=` takes `Fighter`, `Wizard`, `Thief`, `Paladin`, `Classless`, or a `+`-joined combination of
 the four (`class=Fighter+Paladin`) — the shape a hacked or multi-class save carries; the engine's own
 class dispatch only cleanly recognises one class at a time, and `set class=` warns when you give it
-anything else. Class governs the practice ceiling table above, a Paladin-only Honor floor of 345, and
-which starting stat/spell minimums the engine applies — but only **on an in-game character-change
-event**, not on load, so writing this field alone will not retroactively raise your stats or spells
-to the new class's minimums; `set` those directly if you want that too. Whether the engine treats any
-already-held class-specific items differently after the switch hasn't been checked in the running
-game.
+anything else. Class decides which stats can train to 550. It does **not** raise your stats or spells
+to the new class's starting minimums (or a Paladin's Honor to 345): the game applies those only when it
+imports a hero from an earlier *Quest for Glory*, never to a save, so `set` them directly if you want
+them. Whether the engine treats any already-held class-specific items differently after the switch
+hasn't been checked in the running game.
 
 The template is checked into `qg5/data/Blank_Save.QG5` and baked into the zipapp, the same way the
 name tables are, so `new` works without the game installed.
@@ -163,27 +162,29 @@ instead:
 
 A save already in one of those rooms can still be repositioned within it.
 
-It **does not run the room's code**. Room entry also creates temporary engine and room-DLL objects
-that are never written into a save, and their setup can depend on the current flags, character, or
-time. No offline save edit can reproduce those live-only allocations in general.
+The reason is that the game enters a room in two ways. When you walk in, the room sets itself up from
+scratch, using your current flags, character and the time. When you load a save, the room instead
+picks up the state stored in the save, trusting that it was saved in that room. After a warp, that
+state still belongs to the room you came from.
 
-The Apothecary (room 310) is the important known limitation: normal entry calculates Salim's
-conversation-topic selector, while a save warped directly there can leave that selector at zero.
-Choosing **Talk to Salim** then asks for a nonexistent dialogue tree and can show an empty page or
-crash. Leaving and entering the Apothecary normally lets its room code initialise the selector.
+The Apothecary (room 310) is the known example: walking in chooses Salim's conversation menu, while a
+save warped directly there can leave that choice at zero. **Talk to Salim** then asks for a dialogue
+that does not exist, and can show an empty page or crash. Leaving and coming back in fixes it.
 
-So treat `warp` as a useful position and save-state tool, not as an equivalent of walking through a
-door. If a room's NPCs, dialogue, or scripted scene misbehaves after a warp, leave it and re-enter
-normally before assuming the save is corrupt. A fully reliable "warp and enter" feature would need
-the running game to invoke its own room-change path; it cannot be implemented by editing a `.QG5`
-file alone.
+So treat `warp` as a way to move the hero, not as an equivalent of walking through a door. If a room's
+characters, dialogue or scripted scene misbehaves after a warp, leave and re-enter before assuming the
+save is corrupt.
 
 ## Getting it
 
 Download `qg5save` from the [latest release](https://github.com/Robmonn/qg5-save-editor/releases/latest)
-— it's a single file of about 60 KB, no installer. It needs only Python 3, which macOS and most Linux
-distros already have; on Windows, install it from [python.org](https://www.python.org/downloads/)
-or `winget install Python.Python.3` if you don't have it.
+— it's a single file of about 60 KB, no installer. It needs only Python 3:
+
+- **Linux:** most distros already have it.
+- **macOS:** run `python3 --version`. If it is missing, macOS offers to install Apple's Command Line
+  Tools, which include it; [python.org](https://www.python.org/downloads/) works too.
+- **Windows:** install it from [python.org](https://www.python.org/downloads/) or with
+  `winget install Python.Python.3`.
 
 **macOS / Linux**
 
@@ -264,7 +265,7 @@ relaxed about it, since its `set` is optional rather than one of several require
 
 ### `--dry-run` and `-o`/`--output`
 
-Every command that writes takes these two:
+`new` and every `edit` verb except `undo` take these two:
 
 - `--dry-run` runs the edit and prints exactly what it would do, but writes nothing — no file
   touched, no `.bak` made. Useful for checking a `set`/`add`/`warp` before committing to it,
@@ -284,11 +285,6 @@ Every command that writes takes these two:
   qg5save edit mysave set model=Elsa --output elsa-test.QG5  # the same thing, spelled out
   qg5save new template -o /tmp/scratch.QG5                   # write a throwaway build target
   ```
-
-  `-o` is the short, single-letter form and `--output` the long one — the same flag either way
-  (`p.add_argument("-o", "--output", ...)`), just POSIX's usual convention that a one-letter
-  option takes a single dash and a word-length one takes two, so `-o` and `--saves` don't
-  collide as `--s`/`--o` would if every flag had to spell out its name.
 
 `--dry-run` and `-o` combine, too: `--dry-run -o FILE` previews what *would* be written to `FILE`
 without writing it, same as any other `--dry-run`.

@@ -455,8 +455,8 @@ def apply_set(s, assignments):
             s.set_spell(key, n)
             lines.append("  %s = %d   (and its inventory record kept in step)" % (key, n))
             if n > SPELL_MAX:
-                lines.append("    note: the engine's spell clamp is intact in this exe, so a "
-                             "level above %d is knocked back on load" % SPELL_MAX)
+                lines.append("    note: casting trains a spell no higher than %d, so expect a level "
+                             "above it to drop back in play" % SPELL_MAX)
         elif kind == "bank":
             s.set_gold(int(value)); lines.append("  bank = %s" % value)
         elif kind == "purse":
@@ -492,13 +492,11 @@ def apply_set(s, assignments):
                              % ("Classless" if bits == 0 else "that combination"))
                 lines.append("    only cleanly recognises Fighter/Wizard/Thief/Paladin "
                              "alone")
-            if bits & 8:
-                lines.append("    note: Paladins have a live Honor floor of 345 in this exe")
-            lines.append("    note: the class-specific stat/spell floors run on an in-game "
-                         "character-change event,")
-            lines.append("    not on load -- set stats/spells directly if you want them "
-                         "raised too, and treat")
-            lines.append("    any inventory class-restriction as unverified in the running game.")
+            lines.append("    note: this does not raise stats or spells to the class's starting "
+                         "minimums -- set them")
+            lines.append("    directly if you want that. Whether the game treats items you already "
+                         "hold differently")
+            lines.append("    for the new class is untested.")
         elif kind == "score":
             if not value:
                 raise ResolveError("score needs a value, e.g. score=1000")

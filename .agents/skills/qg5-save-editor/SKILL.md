@@ -33,7 +33,7 @@ qg5save edit SAVE add "health potion" x100         # add 100 of an item
 qg5save edit SAVE add arrow x50 --to "hydra chest" # ...to a container
 qg5save edit SAVE remove rock
 qg5save edit SAVE set Strength=500                 # a stat or skill (ceilings below)
-qg5save edit SAVE set "Zap Spell"=200              # a spell level (400 is the cap)
+qg5save edit SAVE set "Zap Spell"=200              # a spell level (500 is the ceiling)
 qg5save edit SAVE set bank=5000 purse=900          # bank balance / coin in hand
 qg5save edit SAVE set name=Valeria                 # display name
 qg5save edit SAVE set class=Wizard                 # Fighter/Wizard/Thief/Paladin/Classless
@@ -63,9 +63,9 @@ If a name does not resolve, nothing is written and the tool suggests names. Re-r
 - **Pass on any warning or note the tool prints.** They describe real limits in the game.
 - **Stats stop at 500**, or 550 for what a class specialises in: Fighter Strength and Offense, Wizard
   Intelligence and Magic, Thief Agility and Stealth, Paladin Strength, Vitality and Honor. A higher
-  value loads, then drops back in play. Spells stop at 400.
+  value loads, then drops back in play. Spells stop at 500.
 - **To "max" a stat**, run `show` first to check the class, then use 550 if the class specialises in
-  that stat and 500 if not. To max a spell, use 400.
+  that stat and 500 if not. To max a spell, use 500.
 - **Changing class does not raise stats** to the new class's minimums. Set them as well if wanted.
 - **`rite=` is generous.** It writes the developers' own flag preset for the hero's class, with
   everything available up to that point done, optional puzzles included. It does not move the hero.
