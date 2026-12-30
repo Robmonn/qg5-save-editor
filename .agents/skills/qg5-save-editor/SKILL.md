@@ -22,6 +22,9 @@ ask the user where their `Saved Games` folder is and add `--saves DIR` **at the 
 `SAVE` is the filename without `.QG5`, or a path to the file. Run `qg5save ls` to see the names.
 Items, flags, rooms and containers are named in plain English; you never need an ID number.
 
+**1999 demo saves** number their flags differently: outside a `qfg5demo-1999-01-15` folder, add
+`--build demo1999` at the end of the command.
+
 ## Recipes
 
 ```sh
@@ -34,10 +37,10 @@ qg5save edit SAVE set "Zap Spell"=200              # a spell level (400 is the c
 qg5save edit SAVE set bank=5000 purse=900          # bank balance / coin in hand
 qg5save edit SAVE set name=Valeria                 # display name
 qg5save edit SAVE set class=Wizard                 # Fighter/Wizard/Thief/Paladin/Classless
-qg5save edit SAVE set model=Elsa                   # who you render as: Hero, Elsa or Magnum
+qg5save edit SAVE set model=Elsa                   # Hero or Elsa; Magnum's animations are unfinished
 qg5save edit SAVE set scale=2x                     # character size
 qg5save edit SAVE set rite=5                       # jump the story to a Rite (0-7)
-qg5save edit SAVE set day=5 time=23:00             # calendar day and clock
+qg5save edit SAVE set day=5 time=23:00             # day and clock (night sounds, but not darkness)
 qg5save edit SAVE set fBankGateOpen fDidTrap=off   # story flags on and off
 qg5save edit SAVE belt 3 blackjack                 # quick-use slot 0-8
 qg5save edit SAVE equip sword "magic dagger"       # sword | shield | armour | helmet | amulet
@@ -61,14 +64,11 @@ If a name does not resolve, nothing is written and the tool suggests names. Re-r
 - **Stats stop at 500**, or 550 for what a class specialises in: Fighter Strength and Offense, Wizard
   Intelligence and Magic, Thief Agility and Stealth, Paladin Strength, Vitality and Honor. A higher
   value loads, then drops back in play. Spells stop at 400.
+- **To "max" a stat**, run `show` first to check the class, then use 550 if the class specialises in
+  that stat and 500 if not. To max a spell, use 400.
 - **Changing class does not raise stats** to the new class's minimums. Set them as well if wanted.
 - **`rite=` is generous.** It writes the developers' own flag preset for the hero's class, with
   everything available up to that point done, optional puzzles included. It does not move the hero.
-- **`time=` does not darken a room.** Night sounds play, but the colours stay daytime.
-- **Magnum is unfinished.** He plays the wrong animation for most moves. Any other model has no player
-  animations at all.
-- **Counts above 999** need `--force`.
-- **A save has no title inside it**, only its filename. `name=` changes the character's name.
 
 ## Warping safely
 
@@ -78,8 +78,3 @@ talking can crash the game. When the room's first state matters, warp to a neigh
 
 Rooms that crash on load are refused, with a room to use instead. Follow that suggestion: for Town
 Square, warp to Nob Hill and walk in.
-
-## 1999 demo saves
-
-These number their story flags differently. A save inside a `qfg5demo-1999-01-15` folder is detected
-automatically; for a copy elsewhere add `--build demo1999` at the end of the command.
