@@ -6,7 +6,7 @@ These tables are generated ahead of time, from the game's own data files, and ch
 `data/placements.json` is baked the same way: it is what lets `warp` put the hero on a real
 arrival point without needing the game's extracted room files at runtime. Every row is the room's
 entry point 0, which is where the engine itself lands the hero on a room change that names no
-other spot -- the cheat picker and a new game both do (WIP-GAMEPLAY-ENGINE.md 2.121f).
+other spot -- the cheat picker and a new game both do.
 """
 import json
 import os, pkgutil
@@ -33,12 +33,12 @@ FLAGS = list(_names["flags"])
 #: container index 0-15 -> name; 0 is the hero's own inventory.
 PLACES = {int(k): v for k, v in _names["places"].items()}
 
-#: model id -> character name, from docs/CHARACTERS.md's master table.
+#: model id -> name, for every character and monster.
 CHARS = {int(k): v for k, v in _names["chars"].items()}
 
 #: model id -> name for the playable models: the ones whose clip bank holds all 100 slots, a
-#: player character's move set (CHARACTERS.md's Playable column; 10 Hero, 20 Elsa, 25 Magnum).
-#: `.get` only so gen_qg5save_data.py, which imports this package, can bake a table that lacks it.
+#: player character's move set (10 Hero, 20 Elsa, 25 Magnum).
+#: `.get` only so the table can be regenerated from a copy that lacks it.
 PLAYABLE = {m: CHARS[m] for m in _names.get("playable", [])}
 
 #: room id -> name.
@@ -46,17 +46,17 @@ ROOMS = {int(k): v for k, v in _names["rooms"].items()}
 
 #: room id -> the savegame object slot that room owns (its index in the engine's 133-entry room
 #: table).  Slot 1 is room 200 Town Square; slot 0 is a sentinel no room uses.  `warp` needs this
-#: to move the live-room marker with the hero -- see `Save.warp` and SOLVED-GAMEPLAY.md 2.92c-i.
+#: to move the live-room marker with the hero -- see `Save.warp`.
 SLOTS = {int(k): v for k, v in _names["slots"].items()}
 
 #: The eight Rite states, in order: `[{"name": "In Rite Three", "flags": [flag index, ...]}]`.
 #: These are the developers' own presets, lifted out of the dead cheat console in `QfG5.exe`: the
 #: console's eight Rite buttons each wrote one complete flag state, and while the code that did it
-#: was deleted, the lists were not (SOLVED-GAMEPLAY-ENGINE.md 2.118c).  These eight are the
+#: was deleted, the lists were not.  These eight are the
 #: Fighter's; `CLASS_RITES` has every class's, and `rite_flags` is what `Save.set_rite` writes.
 RITES = [(r["name"], list(r["flags"])) for r in _names["rites"]]
 
-#: class name -> its own eight lists, as shipped (WIP-GAMEPLAY-ENGINE-2.md 2.186bq).
+#: class name -> its own eight lists, as shipped.
 CLASS_RITES = {c: [list(ids) for ids in rows] for c, rows in _names["class_rites"].items()}
 
 #: The flags that say where in the story a save is - every `fRite*`/`pfRite*` name.  `set_rite`
@@ -78,7 +78,7 @@ def rite_flags(k, classes=("Fighter",)):
 
 #: Flag numbering by build.  The 1999 two-room Sifnos demo's exe (linked 1999-01-15) keeps one
 #: flag retail deleted, `f280Grapnel`, at bit 6, so every flag from bit 6 up sits one bit higher in
-#: a demo save (research SOLVED-GAMEPLAY-ENGINE.md 2.212: 729 of 729 retail names in order around it).
+#: a demo save.
 BUILDS = ("retail", "demo1999")
 DEMO1999_EXTRA_FLAG = (6, "f280Grapnel")
 BUILD = "retail"
@@ -121,7 +121,7 @@ _placements = None
 def placement(room_id):
     """-> (x, y, z, angle, region), a room's baked arrival point, or None if it ships no RGD.
 
-    The arrival point is the room's entry point 0 (WIP-GAMEPLAY-ENGINE.md 2.121f).
+    The arrival point is the room's entry point 0.
     Rooms 704/706/707 are named but never shipped, so None is a real answer.
     """
     global _placements
@@ -137,9 +137,9 @@ def slot(room_id):
 
 
 def flag_bits(engine_state):
-    """-> [(index, name)] for every set bit of the 727-flag array (2.16b, 2.21a).
+    """-> [(index, name)] for every set bit of the 727-flag array.
 
-    LSB-first, index = the flags.dat line number.  Same signature as dat_tables.flag_bits.
+    LSB-first, index = position in `FLAGS`.
     """
     out = []
     for i, name in enumerate(FLAGS):

@@ -4,8 +4,8 @@ Two deliberate design choices, both in service of the same goal --
 that someone who has never read this repository can drive the tool from `--help` alone:
 
   * The top-level help is hand-written and short, rather than dumping a whole module docstring,
-    because that is right for a research probe whose docstring IS its specification, and wrong
-    for a tool whose first screen has to be scannable.  Per-command `--help` carries the detail.
+    because the first screen of a tool like this has to be scannable.
+    Per-command `--help` carries the detail.
   * Names, not numbers, everywhere.  Every id argument goes through `resolve.lookup`, so a miss
     produces a list of candidates instead of a traceback.  See `resolve.py`.
 
@@ -38,9 +38,8 @@ from .resolve import ResolveError
 #: first 24 clips mirror the Hero's one-for-one, so she walks, runs, fights and blocks correctly
 #: and can additionally fire a bow the Hero has no animation for; Magnum's table was never
 #: finished to match and is missing moves (e.g. BLOCK03) that the other two carry, so he plays the
-#: wrong animation for almost everything past the basics (docs/FACTS.md, "Elsa and Magnum were
-#: meant to be playable...").  Every other model id is an NPC/monster mesh with no player-control
-#: animation set at all, so `new ... as X` only offers these three.
+#: wrong animation for almost everything past the basics.  Every other model id is an NPC/monster
+#: mesh with no player-control animation set at all, so `new ... as X` only offers these three.
 PLAYABLE = names.PLAYABLE
 
 HELP = """qg5save - Quest for Glory V savegame editor
@@ -212,12 +211,12 @@ def parse_count(words, explicit):
 def check_count(n, force):
     if n > inv.SANE_COUNT and not force:
         raise ResolveError(
-            "%d is a lot - the engine itself never writes a row above %d (its merge clamps there,\n"
-            "  SOLVED-GAMEPLAY.md 2.83e), and what it does with a bigger one on load is untested.\n"
+            "%d is a lot - the engine itself never writes a row above %d (its merge clamps\n"
+            "  there), and what it does with a bigger one on load is untested.\n"
             "  Use --force if you meant it." % (n, inv.ENGINE_MAX))
     if n > inv.ENGINE_MAX:
         print("warning: %d is above the engine's own ceiling of %d - Inventory::add clamps a merged\n"
-              "  row there (SOLVED-GAMEPLAY.md 2.83e), so this count may not survive a load."
+              "  row there, so this count may not survive a load."
               % (n, inv.ENGINE_MAX), file=sys.stderr)
 
 
@@ -383,7 +382,7 @@ def parse_scale(text):
 
 def parse_class(text):
     """`Fighter`, `Wizard`, `Thief`, `Paladin`, `Classless`, or a `+`-joined combination of the
-    four (the shape a hacked/multi-class save carries, 2.39b) -> the raw bitmask nibble (0-15)."""
+    four (the shape a hacked/multi-class save carries) -> the raw bitmask nibble (0-15)."""
     t = (text or "").strip()
     if not t:
         raise ResolveError("class needs a value, e.g. class=Wizard")
@@ -446,7 +445,7 @@ def apply_set(s, assignments):
                 lines.append("    note: practice tops %s out at %d for a %s (%s)."
                              % (key, ceiling, s.char_class(), why))
                 lines.append("    A stat above its ceiling has been seen to snap back to it on "
-                             "the first attack (2.39g/h);")
+                             "the first attack;")
                 lines.append("    written as asked, but do not expect %d to survive a fight." % n)
             checks.append("stat")
         elif kind == "spell":
@@ -457,7 +456,7 @@ def apply_set(s, assignments):
             lines.append("  %s = %d   (and its inventory record kept in step)" % (key, n))
             if n > SPELL_MAX:
                 lines.append("    note: the engine's spell clamp is intact in this exe, so a "
-                             "level above %d is knocked back on load (2.39d)" % SPELL_MAX)
+                             "level above %d is knocked back on load" % SPELL_MAX)
         elif kind == "bank":
             s.set_gold(int(value)); lines.append("  bank = %s" % value)
         elif kind == "purse":
@@ -491,14 +490,13 @@ def apply_set(s, assignments):
                 lines.append("    note: %s isn't one of the four single-bit classes -- the "
                              "engine's own class dispatch"
                              % ("Classless" if bits == 0 else "that combination"))
-                lines.append("    (2.39b) only cleanly recognises Fighter/Wizard/Thief/Paladin "
+                lines.append("    only cleanly recognises Fighter/Wizard/Thief/Paladin "
                              "alone")
             if bits & 8:
-                lines.append("    note: Paladins have a live Honor floor of 345 in this exe "
-                             "(2.39b)")
+                lines.append("    note: Paladins have a live Honor floor of 345 in this exe")
             lines.append("    note: the class-specific stat/spell floors run on an in-game "
                          "character-change event,")
-            lines.append("    not on load (2.39d) -- set stats/spells directly if you want them "
+            lines.append("    not on load -- set stats/spells directly if you want them "
                          "raised too, and treat")
             lines.append("    any inventory class-restriction as unverified in the running game.")
         elif kind == "score":
@@ -508,7 +506,7 @@ def apply_set(s, assignments):
             s.set_score(n)
             lines.append("  score = %d   (the Deeds journal's Score / \"Puzzle Points\")" % n)
             if n > 1000:
-                lines.append("    note: the journal screen's own display caps at 1000 (2.104a) "
+                lines.append("    note: the journal screen's own display caps at 1000 "
                              "-- written as asked, but it")
                 lines.append("    cannot be *seen* to exceed that on the journal page.")
         elif kind == "xp":
@@ -527,7 +525,7 @@ def apply_set(s, assignments):
                          % (k, name, on, off, same))
             lines.append("    This is the developers' own %s preset - the flags the cheat "
                          "console's own Rite button" % "+".join(who))
-            lines.append("    would have written (SOLVED-GAMEPLAY-ENGINE.md 2.118c). The engine "
+            lines.append("    would have written. The engine "
                          "stores no Rite number; the")
             lines.append("    Rite *is* the flag state, which is why this is %d flags and not one "
                          "field." % len(ids))
@@ -550,8 +548,7 @@ def apply_set(s, assignments):
             struct.pack_into("<d", s.engine, ENGINE_CLOCK, float(secs))
             lines.append("  time = %02d:%02d   (clock = %g seconds past midnight)"
                          % (secs // 3600, secs % 3600 // 60, float(secs)))
-            lines.append("    note: checked in game (2026-11-24, Town Square at 23:00, stock and rebuilt "
-                         "room alike): the")
+            lines.append("    note: checked in game (Town Square at 23:00): the")
             lines.append("    room's night sounds play, but the palette stays daytime -- this does "
                          "not make a room dark.")
 
@@ -602,15 +599,15 @@ def cmd_equip(a):
 #
 # A save ends with a block the room itself wrote (the trailer).  `warp` leaves the previous room's
 # in place, and in most rooms that loads - including 791, whose own block names 40 objects
-# (`Room791_Test`, loaded 2026-11-02).  In these it does not:
+# (checked in game).  In these it does not:
 #
 #   200        the block names the Guard its DLL spawns.  A save naming an object it does not contain
-#              crashes, and an all-zero block crashes too (SOLVED-GAMEPLAY-EDITING.md 2.92c, 2.93f).
-#   760-762    the block is a 16-slot list of the monsters on the beach - the same fault (2.93d).
-#   795        the block holds monster-group counts; leftovers send the setup past its memory (2.93h).
+#              crashes, and an all-zero block crashes too.
+#   760-762    the block is a 16-slot list of the monsters on the beach - the same fault.
+#   795        the block holds monster-group counts; leftovers send the setup past its memory.
 #
 # The editor used to rebuild the block for 200 and 760-762 from saves the game had written there.
-# That was removed on purpose (2.93i): it froze one captured population into every save, and walking
+# That was removed on purpose: it froze one captured population into every save, and walking
 # in gives the real one.  The inland combat maps 700-703 need nothing and always loaded.
 _TRAVEL = ("warp to \"Dryad Woods\" instead, leave to the travel map from there, and walk the coast\n"
            "  until an encounter puts you on the beach")
@@ -631,7 +628,7 @@ def cmd_warp(a):
     s, path = open_save(a)
     # The exe's room table has 132 entries and its *name* table only 116, so a real room can have
     # no name -- 765-767, the shoreline rooms that borrow another's geometry, are the case that
-    # matters.  Engine saves name 766 and 767 with their own monster rosters (2.93g), so the
+    # matters.  Engine saves name 766 and 767 with their own monster rosters, so the
     # resolver's generic "no room has id 766" would be flatly untrue.  Say what is actually wrong.
     if str(a.room).strip().isdigit():
         rid = int(str(a.room).strip())
@@ -646,7 +643,7 @@ def cmd_warp(a):
     # The name table and the room table disagree in both directions, so being named is not proof a
     # room exists.  707 "Combat Inland North" and 900 "Map" are in the exe's name table but have no
     # slot in its u16[133] room table, which is the authority -- the engine linear-scans that and
-    # throws QG::BadRoomNumber on a miss (2.46).  A save naming one would not merely be odd, it
+    # throws QG::BadRoomNumber on a miss.  A save naming one would not merely be odd, it
     # would be unloadable, so this outranks the missing-RGD message below.
     if names.slot(room) is None:
         raise ResolveError(
@@ -669,7 +666,7 @@ def cmd_warp(a):
              "  at (%.2f, %.2f, %.2f) facing %.3f rad, region %d" % (v[0], v[1], v[2], ang, reg),
              "  entry point 0, where the game itself lands you (as the cheat picker does)",
              "  note: warp writes no saved state for this room, so props, doors and characters can be",
-             "  wrong on the first load, and talking or interacting can crash (2.32ec).  Leave the",
+             "  wrong on the first load, and talking or interacting can crash.  Leave the",
              "  room and walk back in before doing anything there.  For a playtest, warp to a",
              "  neighbouring room and walk in."]
     return commit(s, path, a, lines,

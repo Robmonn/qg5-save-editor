@@ -1,15 +1,13 @@
 """Rendering a save for a human (`show`) and for a program (`show --json`).
 
 Deliberately separate from `format.py`: the parser should not know how anything is printed, and a
-fuller research-oriented dump -- which prints far more, including sections this tool has no
-business editing -- stays elsewhere.  What is here is the player-facing view:
+fuller dump of every section is out of scope.  What is here is the player-facing view:
 who you are, what you are carrying, where you are, how far you have got.
 
 "How far you have got" is the `rite` row, and it is derived rather than read: the engine stores no
 Rite number, so the save's own `fRite*`/`pfRite*` flags are matched against the eight presets the
-dead cheat console left behind (SOLVED-GAMEPLAY-ENGINE.md 2.118c).  153 of the 154 saves in this
-repo's corpus match exactly one; the one that does not is a hand-edited file with every Rite flag
-forced on, which is a state the game never writes.
+dead cheat console left behind.
+Nearly every save the game writes matches exactly one; hand-edited files may match none.
 """
 import os, struct, json
 

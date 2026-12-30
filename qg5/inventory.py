@@ -5,8 +5,8 @@ ways to give the hero a hundred of something -- one record with amount = 100, or
 of amount = 1 -- and this module used to choose between them from a table of the items the corpus
 had seen the engine stack.  **That question is closed and the table is gone.**
 
-`SOLVED-GAMEPLAY.md` 2.83b: the inventory window renders a stack for *any* item, and merges
-duplicate rows besides.  2.83e found the mechanism in `QfG5.exe`: the save loader does not build the
+The inventory window renders a stack for *any* item, and merges duplicate
+rows besides.  The mechanism is in `QfG5.exe`: the save loader does not build the
 item chain itself, it hands every record to `Inventory::add` (`0x474a40`), which merges any two rows
 sharing a sprite id and a container whenever that container is 0, summing the amounts and clamping
 to 65535.  So the hero's own inventory is folded **on load**, whatever shape the file was in, and
@@ -20,7 +20,7 @@ hero's inventory `--separate` is cosmetic and lasts until the next save.
 #: Above this, a single command is more likely a typo than an intent.  A speed bump, not a limit.
 SANE_COUNT = 999
 
-#: The engine's own ceiling on a merged row, from `Inventory::add`'s clamp (2.83e): it will never
+#: The engine's own ceiling on a merged row, from `Inventory::add`'s clamp: it will never
 #: *produce* a count above this.  What it does with a file that already holds one is untested.
 ENGINE_MAX = 0xffff
 
@@ -33,7 +33,7 @@ def plan(sprite_id, count, mode=AUTO):
         raise ValueError("count must be at least 1")
     if mode != SEPARATE:
         why = ("forced with --stacked" if mode == STACKED else
-               "every item stacks, and the engine folds duplicate rows on load (2.83b, 2.83e)")
+               "every item stacks, and the engine folds duplicate rows on load")
         return 1, count, why
     return count, 1, "forced with --separate"
 

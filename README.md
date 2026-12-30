@@ -1,6 +1,8 @@
 # Quest for Glory V Savegame Editor
 
-Edit a `.QG5` savegame by name, not by hex offset.
+Edit a *Quest for Glory V: Dragon Fire* `.QG5` savegame by name, not by hex offset.
+
+This is an unofficial fan project; see [License and legal](#license-and-legal).
 
 ```sh
 qg5save new mysave
@@ -177,7 +179,7 @@ file alone.
 ## Getting it
 
 Download `qg5save` from the [latest release](https://github.com/Robmonn/qg5-save-editor/releases/latest)
-— it's a single ~115 KB file, no installer. It needs only Python 3, which macOS and most Linux
+— it's a single file of about 60 KB, no installer. It needs only Python 3, which macOS and most Linux
 distros already have; on Windows, install it from [python.org](https://www.python.org/downloads/)
 or `winget install Python.Python.3` if you don't have it.
 
@@ -202,16 +204,29 @@ python qg5save mysave show
 `qg5save` is a stdlib `zipapp` — no dependencies beyond Python 3 to build it, either:
 
 ```sh
-python3 build.py            # -> dist/qg5save, a ~115 KB executable
+python3 build.py            # -> dist/qg5save, a ~60 KB executable
 python3 build.py --if-stale # rebuild only if a source file is newer
 ```
 
 `dist/` is generated and gitignored, so it can go stale: rebuild (or use `--if-stale`) after
 changing any source file, otherwise you are running the previous build.
 
-This repository ships no test suite of its own: the tests need the game's savegame corpus, which
-only exists in the private research repository this editor was extracted from, so they live there
-instead (`validate/test_qg5save_editor.py`), run against this checkout via a relative `../` import.
+## Tests
+
+```sh
+python3 -m unittest discover tests
+```
+
+They need neither the game nor any packages: every test builds its save from the bundled blank
+template, in a temporary folder. They cannot show that the game itself accepts an edit, so load the
+result in the game when you change how a save is written.
+
+## Using it with an AI agent
+
+[`.agents/skills/qg5-save-editor/SKILL.md`](.agents/skills/qg5-save-editor/SKILL.md) teaches a coding
+agent to drive this tool, so you can ask for "5000 gold in my save called mysave" in plain words. It
+is ordinary Markdown. If your agent does not look in `.agents/skills/`, copy the `qg5-save-editor`
+folder to wherever it keeps skills, or just tell it to read the file.
 
 ## Saves from the 1999 demo
 
@@ -289,6 +304,18 @@ without writing it, same as any other `--dry-run`.
 | `qg5/data/*.json` | **checked in**: names, and every room's arrival points |
 | `qg5/data/Blank_Save.QG5` | **checked in**: the blank template `new` starts from |
 | `build.py` | builds `dist/qg5save` |
+| `tests/` | the test suite, which needs no game files |
+| `.agents/skills/` | instructions for AI agents |
 
 `qg5/data/*.json` is checked in precisely so the editor builds and runs without the game
 installed — the tables are baked ahead of time, elsewhere, and shipped as part of the checkout.
+
+## License and legal
+
+The code is released under the [MIT License](LICENSE).
+
+This is an unofficial fan project. It is not affiliated with, endorsed by or supported by Sierra or
+any current owner of *Quest for Glory*. The game, its names and its characters belong to their
+respective owners. The name, flag and room tables and the blank save in `qg5/data/` come from the
+game, are included only so the editor can read and write its saves, and are not covered by the MIT
+License. No game program, art, sound or music is included; you need your own copy to play.

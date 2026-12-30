@@ -11,11 +11,10 @@ PyInstaller would produce a binary that needs no Python at all, at the cost of a
 executable that macOS quarantines and a build dependency this repo otherwise does not have.  Not
 worth it for a tool whose users already have python3.
 
-`dist/` is gitignored, matching the two browser viewers.  Nothing needs to remember to rebuild:
-`scripts/qg5save.command` rebuilds whenever a source file is newer than the binary, so the thing
-a person runs is always the code that is checked out.
+`dist/` is gitignored.  Rebuild after changing a source file; `--if-stale` makes that a no-op
+when nothing has changed.
 
-Run:  python3 projects/qg5-save-editor/build.py [--out PATH]
+Run:  python3 build.py [--out PATH] [--if-stale]
 """
 import os, sys, stat, shutil, zipapp, argparse, tempfile
 

@@ -1,15 +1,16 @@
 """The .QG5 savegame parser and writer -- the format core.
 
-This is the same code that round-trips the whole savegame corpus byte-identically and whose edits
-fourteen test saves proved the retail engine accepts.
+It has round-tripped a collection of several hundred real savegames byte-identically, and edited saves
+have been loaded in the retail game.  "The corpus" in the comments below is that collection; it is not
+part of this repository.
 
-Structure per the original savegame-format research notes ("QfG5: savegame format"), corrected on four
-points against the corpus in the game's `Saved Games/`:
+Structure per earlier community notes on the format ("QfG5: savegame format"), corrected on four
+points against real saves:
 
   1. An object record with data size 0 is 4 bytes total (the size word alone) - the `type`
      and `id` words are NOT written.  The notes' "unless object data size is zero" clause
      covers all three fields, not just the payload.  These size-0 records are not padding:
-     they are the engine's **live-room marker** (2.92c-i), and `warp` moves them.
+     they are the engine's **live-room marker**, and `warp` moves them.
   2. The player blob's obfuscation is a *running* XOR applied forwards over the buffer, so
      the inverse is `plain[i] = stored[i] ^ stored[i-1]`, not a backward carry.  Getting this
      wrong smears every one-byte change across the whole blob.
@@ -18,14 +19,13 @@ points against the corpus in the game's `Saved Games/`:
   4. The hero object and equipment block sit at fixed offsets in the tail; the hero object's
      leading u32 size is 0 in every observed save and 108 bytes of hero state follow anyway.
 
-There is no checksum over the file (2.25b, 2.73), so a well-formed edit has nothing to defeat.
+There is no checksum over the file, so a well-formed edit has nothing to defeat.
 
-Three things changed in the move, all of them fixes; the format handling itself is untouched:
+Three things worth knowing:
 
-  * `warp()` reads the baked placement table instead of `data-retail/rgd` by a path relative to
-    the current working directory, so it works from anywhere and without the extracted corpus.
-  * `n_items` is a property over `self.items`, so it cannot go stale after an edit.  It used to
-    be the parsed count, which meant a dump of an edited save printed the old number.
+  * `warp()` reads the placement table bundled with the package, so it does not need the game
+    installed.
+  * `n_items` is a property over `self.items`, so it cannot go stale after an edit.
   * `add_item()` takes `merge=`, so N copies of a stackable item can become one record with
     `amount = N` rather than always appending a new record.  See `inventory.py` for the policy.
 """
@@ -43,46 +43,45 @@ EQUIP_OFF    = 1648      # belt[9], selected, selected_flag, equipped[5]
 MAP_OFF      = 1712      # u32 size + data
 N_OBJ_ROOMS  = 133
 # Order on disk. Index 2 is ARMOUR and index 3 HELMET: every engine-written save with armour on
-# holds it at index 2 (SOLVED-GAMEPLAY-SAVEGAME.md 2.15e); the old helmet/armour order made
+# holds it at index 2; the old helmet/armour order made
 # "equip armour" write into the helmet slot (invisible head, all helmets drawn in the preview).
 EQUIP_SLOTS  = ["sword", "shield", "armour", "helmet", "amulet"]
 
 # offsets confirmed by controlled save pairs
-ENGINE_GOLD  = 1232      # u32 - the BANK balance.  500 -> 999 across the 999-coins pair, and TEST1
-                         # (set to 4321) showed up in the *bank*, not the purse.  Settled outright
-                         # by `hero_deposits_100.QG5` (2.38a), the engine's own save after a
-                         # 100-drachma deposit: this field goes 500 -> 600 while the container-0
+ENGINE_GOLD  = 1232      # u32 - the BANK balance.  500 -> 999 across a controlled pair, and a save
+                         # set to 4321 showed up in the *bank*, not the purse.  Settled outright
+                         # by the engine's own save after a 100-drachma deposit: this field goes 500 -> 600 while the container-0
                          # `Drachma` record goes 200 -> 100.
-DRACHMA_ID   = 101191    # coin in hand is that record's *amount* field, in container 0 (2.38a).
+DRACHMA_ID   = 101191    # coin in hand is that record's *amount* field, in container 0.
 
 # A type-2, 40-byte object record is a thing lying on a room's floor, and it comes in two forms
-# that field 5 tells apart (2.46g): the authored ones the game ships write exactly 128.0 there
+# that field 5 tells apart: the authored ones the game ships write exactly 128.0 there
 # and carry a *placement index* in field 2 (449 of 449), while the ones a player dropped carry a
 # real facing and a world x/y/z (12 of 12).  Field 1 is the stack count and field 0 + ITEM_BIAS
 # is the objects.dat item id.
 PLACED     = 128.0       # field 5 of an authored record; a dropped one holds its facing here
 ITEM_BIAS  = 100900      # record field 1 + this = the objects.dat id (Rock 297 -> 101197)
 
-# The calendar, and it takes both fields to read it (2.45a, 2.45b).  The clock is seconds since
-# midnight - the initialiser writes 43200.0 = noon (2.29b) - and it *rolls over*: the two saves
+# The calendar, and it takes both fields to read it.  The clock is seconds since
+# midnight - the initialiser writes 43200.0 = noon - and it *rolls over*: the two saves
 # made after a night's sleep read 07:07 and 08:22 with the day at 2 and 3.  Sleeping sets the
 # clock to early morning and steps the day rather than adding hours, and game time runs at about
-# 25x real time (2.45c), so a game day costs about 58 real minutes of play.
+# 25x real time, so a game day costs about 58 real minutes of play.
 ENGINE_CLOCK = 104       # f64
 ENGINE_DAY   = 116       # u32, starts at 1
 
-# The hero's position in the room, all confirmed against the room's own RGD placement array
-# (2.26e): 14 of the 19 saves sit exactly on a placement, matching its vector, region and angle.
+# The hero's position in the room, all confirmed against the room's own RGD placement array:
+# 14 of the 19 saves sit exactly on a placement, matching its vector, region and angle.
 HERO_REGION  = 72        # u32  index into the room's RGD region array
 HERO_POS     = 80        # 3 x f32  world x, y, z (z drifts - the hero settles onto the point)
 HERO_ORIENT  = 92        # f32  facing, radians, same convention as the placement angle
-HERO_SCALE   = 104       # f32  0.0833333358 = 1/12 in all 40 corpus saves (2.34c); the model has
+HERO_SCALE   = 104       # f32  0.0833333358 = 1/12 in all 40 corpus saves; the model has
                          # no fixed scale of its own, so this is what actually resizes the hero
 SCALE_NORMAL = 1.0 / 12.0  # the raw value corresponding to "1x", ordinary human size
 
 # Player-blob layout, from QfG5.exe's own clamp and derived-stat routines.
 # 0x465520 clamps 16 u32 at +0x08 and 29 u32 at +0x1B4, both to 400; 0x465570 then computes the
-# derived stats, and matching its arithmetic against the original stat-formula research notes names
+# derived stats, and matching its arithmetic against the original stat-formula notes names
 # five of the sixteen outright.
 BLOB_STATS      = 0x08   # 16 u32, each capped at 400
 BLOB_NUM_STATS  = 16
@@ -92,7 +91,7 @@ STAT_MAX        = 400    # the clamp in the exe's own routine - but see STAT_CEI
                          # this install's exe has that store NOPed out for the *stat* array, so
                          # 400 does not bind on stats.  It is still live for the spell array.
 SPELL_MAX       = 400    # the spell clamp store is intact, so a level above 400 is knocked back
-                         # the first time the clamp runs (2.39d)
+                         # the first time the clamp runs
 
 # The ceilings that actually bind in play, which are NOT 400.
 # Ordinary practice tops every ability and skill out at 500, except that each class
@@ -106,8 +105,8 @@ SPELL_MAX       = 400    # the spell clamp store is intact, so a level above 400
 STAT_CEILING          = 500
 STAT_CEILING_SPECIAL  = 550
 #
-# WIP-GAMEPLAY.md 2.103c then found the table itself, in the experience-award routine at
-# 0x004C3B20: 500 and 550 are its literals 0x1F4 and 0x226, and the class test above them says the
+# The table itself is in the experience-award routine at 0x004C3B20: 500 and 550 are its
+# literals 0x1F4 and 0x226, and the class test above them says the
 # Paladin gets *three* 550s rather than two - Strength as well as Vitality and Honor.  The measured
 # entries below are unchanged; Strength is the one thing measurement had no reason to look for.
 CLASS_SPECIALIZATION  = {          # class -> the stats trained to 550 rather than 500
@@ -119,7 +118,7 @@ CLASS_SPECIALIZATION  = {          # class -> the stats trained to 550 rather th
 
 
 def stat_ceiling(char_class, stat_name):
-    """-> the value ordinary practice tops this stat out at, for this class (2.39h).
+    """-> the value ordinary practice tops this stat out at, for this class.
 
     `char_class` is what `Save.char_class()` returns.  A multi-class or classless save gets the
     generic 500 unless one of its classes specialises in the stat.
@@ -137,11 +136,11 @@ STAT_NAMES = ["Strength", "Intelligence", "Agility", "Vitality", "Luck", "Honor"
               "Defense", "Magic", "Climbing", "Acrobatics", "Throwing", "Stealth", "Lock Picking",
               "Pickpocket", "Swimming"]
 
-# The blob carries a **second, packed copy** of the whole character sheet at +0x2DC (2.28c):
+# The blob carries a **second, packed copy** of the whole character sheet at +0x2DC:
 # 16 stats, then health/stamina/mana, then 29 spell levels, contiguous through +0x39B.  It agrees
 # with the block above in 20 of 20 corpus saves, so every edit has to write both or the save
 # disagrees with itself.
-BLOB_CLASS    = 0x160   # class bitmask in the low nibble (2.39b); the engine dispatches on
+BLOB_CLASS    = 0x160   # class bitmask in the low nibble; the engine dispatches on
                         # (blob[0x160] & 0xF) at 0x4653E0 to pick a starting-minimum table
 CLASS_BITS    = [(1, "Fighter"), (2, "Wizard"), (4, "Thief"), (8, "Paladin")]
 CLASS_TABLE   = dict(CLASS_BITS)   # {bit: name}, for resolve.lookup
@@ -155,7 +154,7 @@ def class_name(bits):
         return "Classless" if bits == 0 else "?%x" % bits
     return "+".join(names)
 
-# The hidden practice tallies, one per stat and one per spell (2.103a).  Using a stat adds to its
+# The hidden practice tallies, one per stat and one per spell.  Using a stat adds to its
 # tally; when the tally reaches the stat's own current value it empties and the stat goes up by a
 # random 1-5, capped at stat_ceiling().  The two arrays are one 0x2D-dword block, zeroed by a single
 # `rep stosd` in the player's constructor that ends exactly on BLOB_STATS2 - so they are bounded on
@@ -163,17 +162,16 @@ def class_name(bits):
 # towards, in 150 of 150 corpus saves; an editor that raises a stat should leave these alone.
 BLOB_STAT_XP  = 0x228   # 16 u32, parallel to BLOB_STATS
 BLOB_SPELL_XP = 0x268   # 29 u32, parallel to BLOB_SPELLS
-BLOB_SCORE    = 0x3A0   # the Deeds journal's Score, capped at 1000 (2.98b)
-BLOB_SCORE_MP = 0x3A4   # its multiplayer counterpart (2.103d); 0 in every corpus save
-BLOB_XP_TOTAL = 0x3A8   # lifetime experience accumulator, the journal's "Experience Points" (2.103e)
+BLOB_SCORE    = 0x3A0   # the Deeds journal's Score, capped at 1000
+BLOB_SCORE_MP = 0x3A4   # its multiplayer counterpart; 0 in every corpus save
+BLOB_XP_TOTAL = 0x3A8   # lifetime experience accumulator, the journal's "Experience Points"
 
 BLOB_STATS2   = 0x2DC   # 16 u32, mirrors BLOB_STATS
 BLOB_DERIVED2 = 0x31C   # health, stamina, mana - mirrors 0x48 / 0x50 / 0x54
 BLOB_SPELLS2  = 0x328   # 29 u32, mirrors BLOB_SPELLS
 
-# The three derived values, computed by 0x465570 from the stats (2.22e) - but the blob stores a
-# *current* and a *maximum* of each, and which is which was only settled by two played save pairs
-# (2.28f, 2.28g):
+# The three derived values, computed by 0x465570 from the stats - but the blob stores a
+# *current* and a *maximum* of each, and which is which was only settled by two played save pairs:
 #
 #   damage taken    -> +0x4C fell 330 -> 299, everything else held  => +0x4C is current health
 #   stamina spent   -> +0x50 fell 320 -> 314, everything else held  => +0x50 is current stamina
@@ -183,7 +181,7 @@ BLOB_MAX_HEALTH  = 0x48  # (Strength + 2*Vitality) / 3   - 23/23 saves
 BLOB_CUR_HEALTH  = 0x4C
 BLOB_CUR_STAMINA = 0x50
 BLOB_CUR_MANA    = 0x54
-BLOB_MAX2        = 0x31C  # the mirror's maxima: health, stamina, mana (2.28c)
+BLOB_MAX2        = 0x31C  # the mirror's maxima: health, stamina, mana
 
 # kept as the old names so nothing outside this file breaks
 BLOB_HEALTH_RATE = BLOB_MAX_HEALTH
@@ -197,7 +195,7 @@ def deobfuscate(buf):
 
 
 def obfuscate(buf):
-    """The inverse: stored[i] = plain[i] ^ stored[i-1], exactly as QfG5.exe writes it (2.21b)."""
+    """The inverse: stored[i] = plain[i] ^ stored[i-1], exactly as QfG5.exe writes it."""
     out = bytearray([buf[0]])
     for i in range(1, len(buf)):
         out.append(buf[i] ^ out[i - 1])
@@ -296,7 +294,7 @@ class Save:
         self.room = struct.unpack_from("<I", self.tail, ro)[0]
         # Not a length: the `u32` after the room id is the index of the *view* - the panorama
         # camera station - the hero is standing in.  The engine reads it here and hands it to
-        # `Room::SetView` once the room is up (`WIP-GAMEPLAY-ENGINE.md` §2.121b).
+        # `Room::SetView` once the room is up.
         self.room_view = struct.unpack_from("<I", self.tail, ro + 4)[0]
         self._add("current_room", t + ro, 8, (self.room, self.room_view))
         self._add("trailer", t + ro + 8, len(self.tail) - ro - 8, self.tail[ro + 8:])
@@ -308,14 +306,14 @@ class Save:
     # which are carried through verbatim - so an edited save keeps whatever those held.
 
     def set_stat(self, name, value):
-        """Set one of the 16 named stats. The engine clamps to 400 on load (2.22d)."""
+        """Set one of the 16 named stats. The engine clamps to 400 on load."""
         i = STAT_NAMES.index(name)
         struct.pack_into("<I", self.blob, BLOB_STATS + 4 * i, value)
         struct.pack_into("<I", self.blob, BLOB_STATS2 + 4 * i, value)
         self._refresh_derived()
 
     def _refresh_derived(self):
-        """Recompute health rate, max stamina and max mana the way 0x465570 does (2.22e).
+        """Recompute health rate, max stamina and max mana the way 0x465570 does.
 
         The engine recalculates these itself, but a save that disagrees with its own stats is a
         save that looks wrong in any tool that reads it, so keep them consistent.
@@ -336,7 +334,7 @@ class Save:
     def set_spell(self, name, level):
         """Set a spell's skill level *and* keep the inventory record in step.
 
-        The two are redundant views of the same thing (2.23c): a Wizard save carries a level in
+        The two are redundant views of the same thing: a Wizard save carries a level in
         the array at +0x1B4 and an inventory record for the same sprite id. Writing only one of
         them produces a state the game never generates.
         """
@@ -352,7 +350,7 @@ class Save:
             self.items = [r for r in self.items if r[0] != ids[k]]
 
     def set_flag(self, name, on=True):
-        """Set or clear one of the 727 named flags (2.16b)."""
+        """Set or clear one of the 727 named flags."""
         i = FLAGS.index(name)
         byte = self.engine[i // 8]
         self.engine[i // 8] = (byte | (1 << (i % 8))) if on else (byte & ~(1 << (i % 8)))
@@ -365,7 +363,7 @@ class Save:
     def rite(self):
         """-> (index, name) of the Rite state this save's story flags match, or None.
 
-        The engine stores no Rite number: the Rite *is* the flag state (2.118c).  So this reads
+        The engine stores no Rite number: the Rite *is* the flag state.  So this reads
         the save's `fRite*`/`pfRite*` flags and finds the preset whose own story flags are the
         same set.  A save mid-Rite matches exactly one; a save whose story flags match none - an
         edited one, or a state the presets do not cover - gets None rather than a guess.
@@ -385,7 +383,7 @@ class Save:
         """Put the story into Rite state `k` (0 = Before Rite One .. 7 = In Rite Seven).
 
         Writes the developers' own preset for that state and the hero's class - the flag lists the
-        dead cheat console's Rite buttons would have written (2.118c, 2.186bq; `names.rite_flags`)
+        dead cheat console's Rite buttons would have written (`names.rite_flags`)
         - under one rule, so that going *backwards* works without throwing away a player's other
         progress.  `classes` overrides the save's own class:
 
@@ -412,7 +410,7 @@ class Save:
         struct.pack_into("<I", self.engine, ENGINE_GOLD, amount)
 
     def purse(self):
-        """Coin in hand: the amount on the `Drachma` record in container 0 (2.38a)."""
+        """Coin in hand: the amount on the `Drachma` record in container 0."""
         for sid, amt, place, _zap in self.items:
             if sid == DRACHMA_ID and place == 0:
                 return amt
@@ -432,7 +430,7 @@ class Save:
         With `merge`, fold the amount into an existing record for the same item in the same
         container instead of appending a second one - which is how the engine itself stores the
         items it stacks (`Drachma`, `Arrow`, `Fruit`...).  The caller decides which items those
-        are; see `inventory.py`, because the corpus, not this module, is the evidence for it.
+        are; see `inventory.py`, which holds that policy.
         """
         if merge:
             for i, (sid, amt, pl, z) in enumerate(self.items):
@@ -450,11 +448,11 @@ class Save:
 
         This is not enough to move the hero: his coordinates live in the hero object and stay
         where they were, so he arrives at the old room's position and lands out of bounds -
-        exactly what TEST7 and TEST8 did in the real engine (2.26d).  Use `warp` instead."""
+        exactly what happened when it was tried in the game.  Use `warp` instead."""
         self.room = room_id
 
     def set_position(self, x, y, z, orient, region):
-        """Place the hero at a world point (2.26e)."""
+        """Place the hero at a world point."""
         struct.pack_into("<3f", self.hero, HERO_POS, x, y, z)
         struct.pack_into("<f", self.hero, HERO_ORIENT, orient)
         struct.pack_into("<I", self.hero, HERO_REGION, region)
@@ -465,7 +463,7 @@ class Save:
         The engine writes these for the room it has loaded, and frees them on leaving, so in a
         save the game wrote itself this is always the slot of the room the hero is standing in:
         **84 of 84** engine-written saves in the corpus, against **0 of 28** built by this editor
-        before the fix in `move_live_room` (SOLVED-GAMEPLAY.md 2.92c-i).
+        before the fix in `move_live_room`.
         """
         for i, room in enumerate(self.objects):
             if any(typ is None for typ, _oid, _payload in room):
@@ -473,7 +471,7 @@ class Save:
         return None
 
     def move_live_room(self, room_id):
-        """Move the size-0 object records into `room_id`'s slot - the live-room marker (2.92c-i).
+        """Move the size-0 object records into `room_id`'s slot - the live-room marker.
 
         Setting the room id alone leaves them in the slot of the room the save was really taken
         in, which is what every editor-built save did until now.  This is a **fidelity fix, not a
@@ -481,12 +479,12 @@ class Save:
         internally inconsistent with all 84 engine-written saves in the corpus, but the marker is
         demonstrably NOT what crashes a built room-200 save.  Measured in the real engine:
 
-            crashing save + the marker in the right slot   ->  still CRASHES  (TS_G1, TS_G2)
+            crashing save + the marker in the right slot   ->  still CRASHES
             crashing save + one missing NPC record,
-                            marker left stale               ->  LOADS         (TS_G3)
+                            marker left stale               ->  LOADS
 
-        A stale marker is survivable in most rooms anyway (TEST11 into 230, shop_before into 310
-        and four FX probes all load with one).  See 2.92c for what the room-200 crash actually is.
+        A stale marker is survivable in most rooms anyway.  The room-200 crash is a dangling object
+        handle in the room's own saved block; see `cli.UNENTERABLE`.
 
         Returns (from_slot, to_slot, n_records), or None if the save has no marker to move.
         """
@@ -507,23 +505,21 @@ class Save:
     def warp(self, room_id):
         """Move the hero to another room, landing him on that room's entry point 0.
 
-        A placement's vector/region/angle is a quad the engine itself arrives on (2.14). Entry
+        A placement's vector/region/angle is a quad the engine itself arrives on. Entry
         point 0 is the one it uses when a room change names no other: the cheat picker and a new
-        game both pass 0 as the arrival entry point (WIP-GAMEPLAY-ENGINE.md 2.121f), so `warp`
-        lands where the picker does. It is not a crash fix - 2.92c settled room 200's crash as
-        a dangling object handle. Setting the room id alone is NOT enough
-        and strands the hero out of bounds - that is what TEST7 and TEST8 did in the real engine
-        (2.26d).
+        game both pass 0 as the arrival entry point, so `warp`
+        lands where the picker does. Setting the room id alone is NOT enough
+        and strands the hero out of bounds - that is what happened when it was tried in
+        the game.
 
         It also moves the **live-room marker** - the size-0 object records - into the destination
-        room's slot, which every engine-written save does and no editor-built save did before
-        (2.92c-i).  That is fidelity, not a fix for any known crash; see `move_live_room`.
+        room's slot, as every engine-written save has it.  That is fidelity, not a fix for any known crash; see `move_live_room`.
 
         It writes no saved state for the destination: the trailer the save ends with is still the
         previous room's.  Most rooms load with one anyway; the few that do not are refused by the
         `warp` command (`cli.UNENTERABLE`), not here.
 
-        The table is baked into the package ahead of time, so this needs no extracted corpus.
+        The table is baked into the package ahead of time, so this does not need the game installed.
         """
         pl = _names.placement(room_id)
         if pl is None:
@@ -544,13 +540,13 @@ class Save:
         self.belt[slot] = sprite_id
 
     def set_character(self, name, model_id):
-        """Set the name at hero+16 and the model id at hero+76 (2.24c)."""
+        """Set the name at hero+16 and the model id at hero+76."""
         raw = name.encode("latin1")[:15]
         self.hero[16:16 + 16] = raw + b"\0" * (16 - len(raw))
         struct.pack_into("<I", self.hero, 76, model_id)
 
     def set_scale(self, scale):
-        """Set the hero's scale at hero+104 (2.34c). 0.0833333358 = 1/12 is the ordinary size."""
+        """Set the hero's scale at hero+104. 0.0833333358 = 1/12 is the ordinary size."""
         struct.pack_into("<f", self.hero, HERO_SCALE, scale)
 
     # --- writer ---
@@ -589,7 +585,7 @@ class Save:
         out += struct.pack("<16I", *(self.belt + [self.belt_selected, self.belt_sel_flag]
                                      + self.equipped))
         # Map state is carried verbatim - its 1854 bytes are undecoded and can hold uninitialised
-        # host memory (2.15i). The room id is rebuilt so it can be edited; the room-data block and
+        # host memory. The room id is rebuilt so it can be edited; the room-data block and
         # the 32-36 byte trailer that follow are copied as-is, both still unidentified.
         mo = MAP_OFF + 4
         out += self.tail[MAP_OFF:mo + self.map_len]
@@ -623,7 +619,7 @@ class Save:
                 for k in range(BLOB_NUM_SPELLS)]
 
     def char_class(self):
-        """-> class name from blob+0x160's low nibble (2.39b).
+        """-> class name from blob+0x160's low nibble.
 
         A bitmask, not an enum: 1 Fighter, 2 Wizard, 4 Thief, 8 Paladin, 0 classless.  Exact in
         17 of 17 engine-written saves; the hacked Elsa/Magnum saves carry junk above the nibble
@@ -632,9 +628,9 @@ class Save:
         return class_name(self.blob[BLOB_CLASS] & 0xF)
 
     def set_class(self, bits):
-        """Set the class bitmask nibble at blob+0x160 (2.39b). 1 Fighter, 2 Wizard, 4 Thief,
+        """Set the class bitmask nibble at blob+0x160. 1 Fighter, 2 Wizard, 4 Thief,
         8 Paladin, 0 Classless; the upper nibble is zeroed rather than preserved, since it carries
-        no known meaning and every engine-written save has it clean (2.39b)."""
+        no known meaning and every engine-written save has it clean."""
         self.blob[BLOB_CLASS] = bits & 0xF
 
     def derived(self):
@@ -643,14 +639,14 @@ class Save:
                  ("max_mana", BLOB_MAX_MANA))}
 
     def set_score(self, points):
-        """Set the Deeds journal's Score at blob+0x3A0 (2.98b). The journal screen caps its
-        display at 1000, but that is a widget clamp, not a load-time one (2.104a) -- a higher
+        """Set the Deeds journal's Score at blob+0x3A0. The journal screen caps its
+        display at 1000, but that is a widget clamp, not a load-time one -- a higher
         value is written and read back untouched, it just cannot be *seen* to exceed 1000."""
         struct.pack_into("<I", self.blob, BLOB_SCORE, points)
 
     def set_xp(self, points):
         """Set the lifetime experience accumulator at blob+0x3A8, the journal's "Experience
-        Points" (2.103e). No cap is known for this field."""
+        Points". No cap is known for this field."""
         struct.pack_into("<I", self.blob, BLOB_XP_TOTAL, points)
 
     @property
