@@ -144,10 +144,20 @@ different part of the story.
 ## What `warp` can and cannot initialise
 
 `warp` makes a save *look like it was saved in the destination room*: it writes a real arrival
-position, moves the saved live-room marker, and, where the editor has a measured room-entry
-template, rebuilds the saved trailer and objects that template requires. This is enough for the
-known Town Square and combat-map cases, where a room trailer names objects that must exist in the
-save.
+position and moves the saved live-room marker. It does not write the room's own saved state (who is
+there, which doors are open), so things can look wrong on the first load. **Leave the room and walk
+back in** to let the game set it up.
+
+A few rooms crash on load without that state, so `warp` refuses them and suggests a room to warp to
+instead:
+
+| Room | Go here instead |
+|---|---|
+| Town Square (200) | warp to Nob Hill and walk in |
+| the shoreline combat maps (760-762) | warp to Dryad Woods, leave to the travel map, and walk the coast until an encounter |
+| Underwater Shoreline (795) | the same, then dive in from the beach |
+
+A save already in one of those rooms can still be repositioned within it.
 
 It **does not run the room's code**. Room entry also creates temporary engine and room-DLL objects
 that are never written into a save, and their setup can depend on the current flags, character, or

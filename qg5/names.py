@@ -3,10 +3,6 @@
 These tables are generated ahead of time, from the game's own data files, and checked in as
 `data/names.json` -- so the editor can name an item on a machine that has never seen the game.
 
-`data/room_entry.json` is the third: the trailer bytes and object records a built save has to
-carry for the handful of rooms that need them (room 200 today), so `warp` can rebuild both halves
-of a room's entry state together rather than stranding a handle with nothing on the end of it.
-
 `data/placements.json` is baked the same way: it is what lets `warp` put the hero on a real
 arrival point without needing the game's extracted room files at runtime. Every row is the room's
 entry point 0, which is where the engine itself lands the hero on a room change that names no
@@ -118,65 +114,6 @@ SPELL_IDS = [i for i in sorted(ITEMS) if 101500 <= i <= 101528]
 
 #: the 8 paladin-ability sprite ids.
 ABILITY_IDS = [i for i in sorted(ITEMS) if 101600 <= i <= 101607]
-
-_room_entry = None
-
-
-def _decode_room_entry(e):
-    return {
-        "trailer": bytes.fromhex(e["trailer"]),
-        "source": e["source"],
-        "objects": [{"handle": o["handle"], "slot": o["slot"], "type": o["type"],
-                     "payload": bytes.fromhex(o["payload"])} for o in e["objects"]],
-    }
-
-
-def room_entry(room_id, clock=None):
-    """-> the room state a built save has to carry for `room_id`, or None if it needs none.
-
-    `{"trailer": bytes, "objects": [{"handle": off, "slot": n, "type": 0, "payload": bytes}]}`.
-
-    Almost every room needs none: a room's trailer is read but never validated, so a `warp` that
-    leaves the source room's behind loads fine.  Six rooms are the exception, in two families:
-
-      200         Town Square, whose 92-byte trailer holds a handle to the `Guard`(s) its DLL
-                  spawns among other room state (SOLVED-GAMEPLAY-EDITING.md 2.92c).
-      760-767     the shoreline combat rooms, whose trailer is 64 bytes = a 16-slot u32 array of
-                  the object ids of the monsters standing in the room, filled from the front and
-                  zero in every remaining byte (2.93d, 2.93g).  Attested for 760, 761, 766 and
-                  767; 762's is empty because no encounter has been captured there and an empty
-                  roster is measured to load.
-
-    In both families a save naming an object it does not contain crashes the engine on load, which
-    is the whole reason this table exists.
-
-    Room 200 additionally carries a `"day"`/`"night"` **pair** rather than one flat entry: an
-    isolating test in the real engine confirmed Town Square's visible population is driven by this
-    very trailer (SOLVED-GAMEPLAY-EDITING.md 2.122), so which one a built save should get depends on
-    its own clock.  Pass `clock` (seconds since midnight, `qg5.format.ENGINE_CLOCK`) to pick between
-    them; `clock=None` always resolves to `"day"`, matching every caller from before the split
-    existed.  Rooms with a single flat entry ignore `clock` entirely.
-    """
-    global _room_entry
-    if _room_entry is None:
-        raw = _load("room_entry.json")
-        _room_entry = {}
-        for rid, e in raw.items():
-            if "trailer" in e:
-                _room_entry[int(rid)] = _decode_room_entry(e)
-            else:
-                _room_entry[int(rid)] = {variant: _decode_room_entry(v) for variant, v in e.items()}
-    entry = _room_entry.get(room_id)
-    if entry is None or "trailer" in entry:
-        return entry
-    is_night = clock is not None and not (6 * 3600 <= clock < 20 * 3600)
-    return entry["night" if is_night and "night" in entry else "day"]
-
-
-def _room_entry_ids():
-    room_entry(0)                                   # force the lazy load
-    return set(_room_entry)
-
 
 _placements = None
 

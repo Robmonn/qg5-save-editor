@@ -25,7 +25,7 @@ the `edit` sub-parser, so `qg5save edit SAVE add ...` parses as edit -> save -> 
 -- all levels share one `argparse.Namespace`, so `cmd_add` etc. read `a.save`/`a.saves` exactly as
 before and never need to know they are nested.
 """
-import os, sys, re, shutil, argparse, struct, collections, pkgutil
+import os, sys, re, shutil, argparse, struct, pkgutil
 
 from . import names, inventory as inv, report, resolve
 from .format import (Save, STAT_NAMES, EQUIP_SLOTS, ENGINE_GOLD, ENGINE_DAY, ENGINE_CLOCK,
@@ -597,63 +597,33 @@ def cmd_equip(a):
                   lambda chk: None if chk.equipped[k] == sid else "equipment slot did not take")
 
 
-# The combat encounter maps.  **Empty** -- all seven are built now, and the set is kept only for
-# the history, which is the most instructive thing in this file (SOLVED-GAMEPLAY.md 2.93).
+# Rooms `warp` refuses because a save that arrives without the room's own saved state crashes the
+# game on load, so there is no "leave and come back in" to suggest.  Value: (why, how to get there).
 #
-# It began as all seven geometry rooms, on two loads and five guesses.  Nineteen more loads later:
+# A save ends with a block the room itself wrote (the trailer).  `warp` leaves the previous room's
+# in place, and in most rooms that loads - including 791, whose own block names 40 objects
+# (`Room791_Test`, loaded 2026-11-02).  In these it does not:
 #
-#   inland 700-703   a save never names these at all -- it names the *logical* room 704-707, which
-#                    ships no geometry and borrows one.  Their trailer is 4 bytes with no handles,
-#                    so a warp into one needs nothing built, and all four always loaded.  They were
-#                    refused for a year on family resemblance alone.
-#   shore 760-762    a save names the geometry room DIRECTLY, and its trailer is 64 bytes = a
-#                    16-slot u32 handle array of the object ids of the monsters in the room, zero
-#                    in every byte past the handles.  A built save carrying someone else's trailer
-#                    names objects it does not contain -- 2.92c's dangling handle, four at a time
-#                    instead of one -- which is the whole of what "the combat maps crash" ever was.
+#   200        the block names the Guard its DLL spawns.  A save naming an object it does not contain
+#              crashes, and an all-zero block crashes too (SOLVED-GAMEPLAY-EDITING.md 2.92c, 2.93f).
+#   760-762    the block is a 16-slot list of the monsters on the beach - the same fault (2.93d).
+#   795        the block holds monster-group counts; leftovers send the setup past its memory (2.93h).
 #
-# `install_room_entry` builds all three shore rooms.  760 and 761 have templates scanned out of
-# real encounters; 762 has never had one occur, and gets an **empty** 64-byte trailer, which is
-# measured rather than assumed: `CM13_762_empty` loads and plays normally.
-#
-# What must NOT be done is borrow a neighbour's roster into a room it was not authored for.  That
-# is measured too, and it is worse than useless: `CM14_762_dragonlings` (761's pair, fresh ids,
-# consistent handles) loads, but the Dragonlings fly vertically out through the sky and never
-# return and the hero's movement speed goes wildly wrong; `CM15_762_bearmen` (760's four) crashes
-# outright.  The monster records are room-specific.  If a 762 encounter is ever captured,
-# `gen_qg5save_data.py` will scan it and this room stops being the empty-roster case.
-COMBAT_MAPS = set()
-
-# Rooms `warp` refuses, with the reason.  Room 795 Underwater Shoreline is the one member
-# (2026-10-31, SOLVED-GAMEPLAY-EDITING.md 2.93h): its DLL restores three monster groups from a
-# 164-byte saved span that `install_room_entry` has no template for, so a warped save hands it
-# the previous room's trailer as group counts and the stock Room795 setup writes past the end of
-# memory on load (0x100025BA).  An empty 164-byte span would probably load, as 762's empty roster
-# does (2.93f), but that is untested; until it is, refuse.  Room 200 Town Square was a member
-# once, and the reason it crashed is now known and fixed rather than avoided (2.92c).
-#
-# The history is worth keeping, because it is a trap any future refusal should be tested against.
-# Room 200 is an ordinary walkable city room with its own ROM, RGD and DLL, and eight rounds of
-# testing said it was cursed: warping in crashed from two different source saves, on placement 0
-# and on its real HUD-verified door (placement 39), with the real 92-byte trailer copied in
-# byte-for-byte, with every `fRite*` flag forced on, and with the live-room marker relocated.  The
-# cause was none of those.  Room 200's trailer holds an **object handle** at offset 24 - the id of
-# the `Guard` its DLL spawns - and a save that names an object it does not contain crashes on
-# load.  `Save.install_room_entry` now writes the trailer and the object together, so the room
-# needs no refusal.  Measured, one variable at a time:
-#
-#   guard record id 572, trailer names 572   ->  LOADS
-#   same record  id 571, trailer names 572   ->  crash
-#   same record  id 571, trailer names 571   ->  LOADS      <- what the editor now writes
-#   guard at 572, trailer names 999          ->  crash
-#
-# The corpus had said "no savegame names room 200" (0 of 91, against 31 in its three neighbours),
-# which read as evidence the room was unenterable.  It was not: it is a hub nobody happens to save
-# in, and the absence proved nothing.  Weigh a corpus absence accordingly next time.
+# The editor used to rebuild the block for 200 and 760-762 from saves the game had written there.
+# That was removed on purpose (2.93i): it froze one captured population into every save, and walking
+# in gives the real one.  The inland combat maps 700-703 need nothing and always loaded.
+_TRAVEL = ("warp to \"Dryad Woods\" instead, leave to the travel map from there, and walk the coast\n"
+           "  until an encounter puts you on the beach")
+_ROSTER = "its saved state lists the monsters on the beach, which warp cannot write"
 UNENTERABLE = {
-    795: "its DLL restores three monster groups from saved data that warp cannot write, and\n"
-         "  reads the previous room's leftovers as counts: it crashes on load (2.93h).  Enter\n"
-         "  the Underwater Shoreline in game, from a sea encounter, instead",
+    200: ("its saved state names the guards on duty, which warp cannot write",
+          "warp to \"Nob Hill\" instead and walk into Town Square from there"),
+    760: (_ROSTER, _TRAVEL),
+    761: (_ROSTER, _TRAVEL),
+    762: (_ROSTER, _TRAVEL),
+    795: ("its saved state counts its monster groups, which warp cannot write",
+          "warp to \"Dryad Woods\" instead, leave to the travel map from there, and dive in from a\n"
+          "  beach encounter"),
 }
 
 
@@ -688,30 +658,20 @@ def cmd_warp(a):
     if names.placement(room) is None:
         raise ResolveError("room %d (%s) ships no RGD, so it has no arrival point and the hero\n"
                            "  cannot be safely placed there" % (room, names.room(room)))
-    if room in UNENTERABLE:
-        raise ResolveError("room %d (%s) cannot be warped into: %s"
-                           % (room, names.room(room), UNENTERABLE[room]))
+    # A save already in the room carries that room's own state, so repositioning in it is safe.
+    if room in UNENTERABLE and s.room != room:
+        why, instead = UNENTERABLE[room]
+        raise ResolveError("room %d (%s) cannot be warped into: %s,\n"
+                           "  and the game crashes on load without it.  To get there,\n  %s."
+                           % (room, names.room(room), why, instead))
     v, ang, reg = s.warp(room)
     lines = ["%s  ->  %s (room %d)" % (os.path.basename(path), names.room(room), room),
              "  at (%.2f, %.2f, %.2f) facing %.3f rad, region %d" % (v[0], v[1], v[2], ang, reg),
              "  entry point 0, where the game itself lands you (as the cheat picker does)",
-             "  note: warp writes no saved state for this room, so its first load runs the room's",
-             "  restore path without it: props, doors and characters can be wrong, and talking or",
-             "  interacting can crash (2.32ec).  For a playtest, warp to a neighbouring room and",
-             "  walk in."]
-    if s.installed == []:
-        lines.append("  wrote this room's own trailer, an empty 16-slot monster roster -- no shore")
-        lines.append("  encounter has ever been captured here, and an empty one loads (2.93f)")
-    elif s.installed:
-        by_name = collections.OrderedDict()
-        for who, oid in s.installed:
-            by_name.setdefault(who, []).append(oid)
-        what = ", ".join("%d x %s as object%s %s" % (len(ids), who, "" if len(ids) == 1 else "s",
-                                                    "-".join(str(i) for i in ids))
-                         for who, ids in by_name.items())
-        lines.append("  rebuilt this room's entry state: %s," % what)
-        lines.append("  and the trailer handles that name them -- without those the engine")
-        lines.append("  crashes on load (2.92c, 2.93)")
+             "  note: warp writes no saved state for this room, so props, doors and characters can be",
+             "  wrong on the first load, and talking or interacting can crash (2.32ec).  Leave the",
+             "  room and walk back in before doing anything there.  For a playtest, warp to a",
+             "  neighbouring room and walk in."]
     return commit(s, path, a, lines,
                   lambda chk: None if chk.room == room else "room id did not take")
 

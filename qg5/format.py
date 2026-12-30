@@ -211,7 +211,6 @@ class Save:
         if d[:10] != MAGIC:
             raise ValueError(f"{path}: not a QG5 save")
         self.sections = []
-        self.installed = []          # objects `warp` had to add for the destination room (2.92c)
         try:
             self._parse()
         except (struct.error, IndexError) as e:
@@ -505,80 +504,6 @@ class Save:
         self.objects[dest] = self.objects[dest] + moved
         return (src, dest, len(moved))
 
-    def _trailer_off(self):
-        """Offset within `self.tail` of the trailer - the room's own block, sized by the room."""
-        return MAP_OFF + 4 + self.map_len + 8
-
-    def install_room_entry(self, room_id):
-        """Rebuild the room state a built save has to carry, for the rooms that need one (2.92c).
-
-        Almost no room does.  A trailer is read but never validated, so a `warp` that leaves the
-        source room's behind loads everywhere the corpus can attest - except room 200 Town
-        Square, whose 92-byte trailer holds an **object handle** at offset 24: the id of the
-        `Guard` its DLL spawns.  A save that names an object it does not contain crashes the
-        engine on load, which is why every room-200 save this editor built crashed for five
-        rounds of testing.  Measured in the real engine, changing one thing at a time:
-
-            the guard record under id 572, trailer naming 572   ->  LOADS
-            the same record under id 571, trailer naming 572    ->  CRASHES
-            the same record under id 571, trailer naming 571    ->  LOADS
-            the guard at 572, trailer naming a nonexistent 999  ->  CRASHES
-
-        So the id is not magic and the record need not be the original: the **handle and the
-        object have to agree**, and any free id will do.  This writes the room's trailer, adds
-        each object the template names under a fresh id (or reuses one already in the slot with
-        the same model), and patches the handle to match.
-
-        Returns a list of (name, id) for the objects installed, `[]` if the room has an entry
-        template that names **no** objects (room 762: its trailer is a monster roster and the
-        roster is empty -- the trailer still gets written), or `None` if the room needs no entry
-        state at all, which is every room but four.  Callers must tell `[]` from `None`: the first
-        wrote a trailer and the second did not.
-
-        Room 200 carries a day and a night template: its visible population is driven by this very
-        trailer (2.122, confirmed by an isolating test in the real engine), so this reads the
-        save's own clock and picks between them via `_names.room_entry`'s `clock` argument -- the
-        save keeps whichever population its own hour implies rather than always the noon one.
-        """
-        clock = struct.unpack_from("<d", self.engine, ENGINE_CLOCK)[0]
-        entry = _names.room_entry(room_id, clock=clock)
-        if entry is None:
-            return None
-
-        t = bytearray(self.tail)
-        off = self._trailer_off()
-        trailer = bytearray(entry["trailer"])
-        used = {oid for room in self.objects for _typ, oid, _p in room if oid is not None}
-        installed = []
-
-        claimed = set()
-        for spec in entry["objects"]:
-            slot, payload = spec["slot"], spec["payload"]
-            model = struct.unpack_from("<I", payload, len(payload) - 36)[0]
-            oid = None
-            for typ, existing, p in self.objects[slot]:                 # already there?
-                # `claimed` matters as soon as a template names two objects of the same model --
-                # room 760's four Bearmen, room 761's two Dragonlings.  Without it the second
-                # spec re-finds the object the first one just claimed, every handle ends up
-                # pointing at one monster, and the room comes up with a single Bearman in it.
-                if existing in claimed:
-                    continue
-                if typ == spec["type"] and len(p) >= 36 and \
-                        struct.unpack_from("<I", p, len(p) - 36)[0] == model:
-                    oid = existing
-                    break
-            if oid is None:
-                oid = max(used) + 1
-                used.add(oid)
-                self.objects[slot] = self.objects[slot] + [(spec["type"], oid, payload)]
-                self.obj_total = max(self.obj_total, oid + 1)
-            claimed.add(oid)
-            struct.pack_into("<I", trailer, spec["handle"], oid)
-            installed.append((_names.CHARS.get(model, "model %d" % model), oid))
-
-        self.tail = bytes(t[:off]) + bytes(trailer)
-        return installed
-
     def warp(self, room_id):
         """Move the hero to another room, landing him on that room's entry point 0.
 
@@ -594,10 +519,9 @@ class Save:
         room's slot, which every engine-written save does and no editor-built save did before
         (2.92c-i).  That is fidelity, not a fix for any known crash; see `move_live_room`.
 
-        And it rebuilds the destination room's own entry state where the room needs one - today
-        that is room 200 Town Square alone, whose trailer holds a handle to an NPC that has to
-        exist in the file.  See `install_room_entry`; the objects it added are left on
-        `self.installed` for the caller to report.
+        It writes no saved state for the destination: the trailer the save ends with is still the
+        previous room's.  Most rooms load with one anyway; the few that do not are refused by the
+        `warp` command (`cli.UNENTERABLE`), not here.
 
         The table is baked into the package ahead of time, so this needs no extracted corpus.
         """
@@ -609,7 +533,6 @@ class Save:
         self.set_room(room_id)
         self.set_position(x, y, z, angle, region)
         self.move_live_room(room_id)
-        self.installed = self.install_room_entry(room_id)
         return ((x, y, z), angle, region)
 
     def set_belt(self, slot, sprite_id):
