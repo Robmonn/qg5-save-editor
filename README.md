@@ -45,7 +45,7 @@ one call are fine, and `--dry-run` previews any of them without writing.
 | `model` | `model=Elsa` | which character/monster you render as; only `Hero`, `Elsa` and `Magnum` are playable — anything else warns that it has no player-control animations |
 | `scale` | `scale=2x` | the character's size as a multiple of normal: `scale=1` (normal), `scale=2x`/`scale=200%` (double), `scale=.5` (half) |
 | `class` | `class=Wizard` | `Fighter`, `Wizard`, `Thief`, `Paladin` or `Classless`; sets which class's stat/spell floors and Honor rules apply — see below |
-| `rite` | `rite=5` | which of the Rites of Rulership the story is in: `0`–`7` (0 is Before Rite One), or a name like `"In Rite Five"`. Writes the developers' own preset — see below |
+| `rite` | `rite=5` | which of the Rites of Rulership the story is in: `0`–`7` (0 is Before Rite One), or a name like `"In Rite Five"`. Writes the developers' own preset for the hero's class — see below |
 | `day` | `day=5` | the calendar day |
 | `time` | `time=23:00` | time of day |
 | `score` | `score=1000` | the Deeds journal's Score ("Puzzle Points"); the journal screen's own display caps at 1000, but a higher value is stored and read back fine — it just can't be *seen* to exceed 1000 |
@@ -104,10 +104,9 @@ qg5save edit mysave set day=5 time=6:30 # both at once
 ```
 
 It writes the engine's clock, which is seconds past midnight as a 64-bit float — the same field
-`show` prints as `day 3 at 08:21`. The game's main loop updates room lighting from that clock, so
-this should be enough to bring a room up at night without playing through to it. **That last part
-has not been checked in the running game**, so treat the lighting as the expected effect rather
-than a promised one; the clock and day themselves do round-trip.
+`show` prints as `day 3 at 08:21`. **It does not make a room dark.** Checked in the running game: a
+Town Square save set to 23:00 played the room's night sounds (crickets, night music) but kept its
+daytime colours. What does choose the colours is not known yet.
 
 ## Jumping the story to a Rite
 
@@ -121,10 +120,16 @@ qg5save show mysave                     # ... the header now says `story: In Rit
 whole set of flags rather than one field — and the sets are not this tool's invention. Quest for
 Glory V shipped with the development team's own cheat console still described in the executable
 (its code deleted, its data not), and among that data are eight lists of flags, one per Rite state,
-that the console's own Rite buttons wrote. Those eight lists are what `set rite=` applies.
+that the console's own Rite buttons wrote -- and a set of those eight for each of the four classes.
+`set rite=` applies the ones for the hero's class, so a Thief gets the thief's side quests and a
+Paladin the paladin's. A classless hero gets the Fighter's, and a hero with several classes gets all
+of theirs. Changing class in the same command works in either order (`set rite=5 class=Thief`).
 
-Two things to know about them:
+Three things to know about them:
 
+* **Rite progress itself is the same for every class.** The Wizard, Paladin and Thief lists leave out
+  some of the "won this Rite" flags that the game does set in play, so progress always comes from the
+  Fighter's complete lists and only the side content is the class's own.
 * **They are maximal.** Each is "everything available up to that point, done" — optional puzzle
   flags included — so a save set to Rite Five is further along than a player who has just reached
   Rite Five normally.

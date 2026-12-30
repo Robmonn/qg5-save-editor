@@ -421,9 +421,11 @@ def apply_set(s, assignments):
     """Apply FIELD=VALUE specs to an already-open `s`. Shared by `set` and `new`'s trailing
     assignments, so a fresh save can be built and populated in one call.  -> (lines, checks)."""
     lines, checks = [], []
-    for spec in assignments:
-        field, _, value = spec.partition("=")
-        kind, key = resolve_field(field)
+    # A class goes first whatever order it was typed in: `rite=` writes that class's preset.
+    parsed = [(spec, resolve_field(spec.partition("=")[0])) for spec in assignments]
+    parsed.sort(key=lambda p: p[1][0] != "class")
+    for spec, (kind, key) in parsed:
+        value = spec.partition("=")[2]
 
         if kind == "flag":
             on = value.strip().lower() not in ("0", "off", "false", "no")
@@ -518,12 +520,13 @@ def apply_set(s, assignments):
                          "Points\")" % n)
         elif kind == "rite":
             k = parse_rite(value)
-            name, ids = names.RITES[k]
+            name, who = names.RITES[k][0], s.rite_classes()
+            ids = names.rite_flags(k, who)
             on, off, same = s.set_rite(k)
             lines.append("  rite = %d (%s)   %d flag(s) set, %d cleared, %d already right"
                          % (k, name, on, off, same))
-            lines.append("    This is the developers' own preset - the flag state the cheat "
-                         "console's own Rite button")
+            lines.append("    This is the developers' own %s preset - the flags the cheat "
+                         "console's own Rite button" % "+".join(who))
             lines.append("    would have written (SOLVED-GAMEPLAY-ENGINE.md 2.118c). The engine "
                          "stores no Rite number; the")
             lines.append("    Rite *is* the flag state, which is why this is %d flags and not one "

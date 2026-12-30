@@ -377,12 +377,18 @@ class Save:
                 return k, name
         return None
 
-    def set_rite(self, k):
+    def rite_classes(self):
+        """-> the class names whose Rite presets apply to this hero; Fighter for a classless one."""
+        bits = self.blob[BLOB_CLASS] & 0xF
+        return tuple(n for bit, n in CLASS_BITS if bits & bit) or ("Fighter",)
+
+    def set_rite(self, k, classes=None):
         """Put the story into Rite state `k` (0 = Before Rite One .. 7 = In Rite Seven).
 
-        Writes the developers' own preset for that state - the flag list the dead cheat console's
-        Rite button would have written (2.118c) - under one rule, so that going *backwards* works
-        without throwing away a player's other progress:
+        Writes the developers' own preset for that state and the hero's class - the flag lists the
+        dead cheat console's Rite buttons would have written (2.118c, 2.186bq; `names.rite_flags`)
+        - under one rule, so that going *backwards* works without throwing away a player's other
+        progress.  `classes` overrides the save's own class:
 
           * every `fRite*`/`pfRite*` story flag ends up exactly as the preset has it, set or
             clear, so the game's notion of where you are in the Rites is the preset's;
@@ -390,8 +396,8 @@ class Save:
 
         -> (turned on, turned off, already right).
         """
-        _name, ids = _names.RITES[k]
-        want, on, off, same = set(ids), 0, 0, 0
+        want = _names.rite_flags(k, classes or self.rite_classes())
+        on, off, same = 0, 0, 0
         for i in sorted(want | _names.RITE_FLAGS):
             target = i in want
             now = bool(self.engine[i // 8] >> (i % 8) & 1)

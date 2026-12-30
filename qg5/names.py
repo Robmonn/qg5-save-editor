@@ -56,12 +56,29 @@ SLOTS = {int(k): v for k, v in _names["slots"].items()}
 #: The eight Rite states, in order: `[{"name": "In Rite Three", "flags": [flag index, ...]}]`.
 #: These are the developers' own presets, lifted out of the dead cheat console in `QfG5.exe`: the
 #: console's eight Rite buttons each wrote one complete flag state, and while the code that did it
-#: was deleted, the lists were not (SOLVED-GAMEPLAY-ENGINE.md 2.118c).  `Save.set_rite` writes one.
+#: was deleted, the lists were not (SOLVED-GAMEPLAY-ENGINE.md 2.118c).  These eight are the
+#: Fighter's; `CLASS_RITES` has every class's, and `rite_flags` is what `Save.set_rite` writes.
 RITES = [(r["name"], list(r["flags"])) for r in _names["rites"]]
+
+#: class name -> its own eight lists, as shipped (WIP-GAMEPLAY-ENGINE-2.md 2.186bq).
+CLASS_RITES = {c: [list(ids) for ids in rows] for c, rows in _names["class_rites"].items()}
 
 #: The flags that say where in the story a save is - every `fRite*`/`pfRite*` name.  `set_rite`
 #: makes these match its preset exactly, and adds (never removes) everything else in the preset.
 RITE_FLAGS = {i for i, n in enumerate(FLAGS) if n.startswith(("fRite", "pfRite"))}
+
+
+def rite_flags(k, classes=("Fighter",)):
+    """The flag ids Rite state `k` means for a hero of `classes` (several: their union).
+
+    Story progress comes from the Fighter's list whatever the class, and only the side content is
+    the class's own.  The other three lists are untidy about progress - the Wizard's omit
+    `pfRiteOneWon` and the Thief's Rite Three omits `pfRiteTwoWon`, which a played Thief save has -
+    so writing them exactly would clear deeds the hero earned.
+    """
+    side = set().union(*(CLASS_RITES[c][k] for c in classes)) - RITE_FLAGS
+    return side | (set(RITES[k][1]) & RITE_FLAGS)
+
 
 #: Flag numbering by build.  The 1999 two-room Sifnos demo's exe (linked 1999-01-15) keeps one
 #: flag retail deleted, `f280Grapnel`, at bit 6, so every flag from bit 6 up sits one bit higher in
@@ -72,7 +89,7 @@ BUILD = "retail"
 
 
 def use_build(build):
-    """Renumber FLAGS, RITES and RITE_FLAGS in place for `build`; once per process, retail first."""
+    """Renumber FLAGS, RITES, CLASS_RITES and RITE_FLAGS in place for `build`; once per process, retail first."""
     global BUILD
     if build not in BUILDS:
         raise ValueError("unknown build %r (one of %s)" % (build, ", ".join(BUILDS)))
@@ -83,6 +100,8 @@ def use_build(build):
     at, name = DEMO1999_EXTRA_FLAG
     FLAGS.insert(at, name)
     RITES[:] = [(n, [i + (i >= at) for i in ids]) for n, ids in RITES]
+    for rows in CLASS_RITES.values():
+        rows[:] = [[i + (i >= at) for i in ids] for ids in rows]
     RITE_FLAGS.clear()
     RITE_FLAGS.update(i for i, n in enumerate(FLAGS) if n.startswith(("fRite", "pfRite")))
     BUILD = build
