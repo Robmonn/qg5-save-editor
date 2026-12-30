@@ -548,9 +548,10 @@ def apply_set(s, assignments):
             struct.pack_into("<d", s.engine, ENGINE_CLOCK, float(secs))
             lines.append("  time = %02d:%02d   (clock = %g seconds past midnight)"
                          % (secs // 3600, secs % 3600 // 60, float(secs)))
-            lines.append("    note: checked in game (Town Square at 23:00): the")
-            lines.append("    room's night sounds play, but the palette stays daytime -- this does "
-                         "not make a room dark.")
+            if not 23400 < secs < 64800:            # the game's own daylight hours, 06:30-18:00
+                lines.append("    note: if the picture stays bright at night, restart the computer -- "
+                             "a bug in the")
+                lines.append("    game stops night from darkening after about 25 days of uptime.")
 
     return lines, checks
 

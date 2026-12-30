@@ -75,6 +75,13 @@ class EditorTest(unittest.TestCase):
         self.assertEqual(int.from_bytes(s.engine[ENGINE_GOLD:ENGINE_GOLD + 4], "little"), 5000)
         self.assertEqual(s.purse(), 900)
 
+    def test_set_time_mentions_the_uptime_bug_only_at_night(self):
+        for time, night in (("12:00", False), ("23:00", True), ("3:00", True)):
+            with self.subTest(time=time):
+                out = self.ok("edit", "hero", "set", "time=" + time)
+                self.assertEqual("restart the computer" in out, night)
+                self.assertIn(" at %s" % time.zfill(5), self.ok("show", "hero"))
+
     def test_set_flag_on_and_off(self):
         self.ok("edit", "hero", "set", "fBankGateOpen")
         self.assertTrue(self.flag("fBankGateOpen"))

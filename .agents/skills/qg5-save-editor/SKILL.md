@@ -40,7 +40,7 @@ qg5save edit SAVE set class=Wizard                 # Fighter/Wizard/Thief/Paladi
 qg5save edit SAVE set model=Elsa                   # Hero or Elsa; Magnum's animations are unfinished
 qg5save edit SAVE set scale=2x                     # character size
 qg5save edit SAVE set rite=5                       # jump the story to a Rite (0-7)
-qg5save edit SAVE set day=5 time=23:00             # day and clock (night sounds, but not darkness)
+qg5save edit SAVE set day=5 time=23:00             # calendar day and clock
 qg5save edit SAVE set fBankGateOpen fDidTrap=off   # story flags on and off
 qg5save edit SAVE belt 3 blackjack                 # quick-use slot 0-8
 qg5save edit SAVE equip sword "magic dagger"       # sword | shield | armour | helmet | amulet

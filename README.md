@@ -106,9 +106,11 @@ qg5save edit mysave set day=5 time=6:30 # both at once
 ```
 
 It writes the engine's clock, which is seconds past midnight as a 64-bit float — the same field
-`show` prints as `day 3 at 08:21`. **It does not make a room dark.** Checked in the running game: a
-Town Square save set to 23:00 played the room's night sounds (crickets, night music) but kept its
-daytime colours. What does choose the colours is not known yet.
+`show` prints as `day 3 at 08:21`. The clock also sets the lighting: outdoor scenes are fully dark
+from 8 PM to 4:30 AM, and fade in and out around that (6 to 8 PM, 4:30 to 6:30 AM).
+
+**If it is night but the picture stays bright, restart your computer.** A bug in the original game
+stops night from darkening once the computer has been running for about 25 days.
 
 ## Jumping the story to a Rite
 
