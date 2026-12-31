@@ -123,6 +123,17 @@ class EditorTest(unittest.TestCase):
             with self.subTest(room=room):
                 self.assertIn("instead", self.refused("edit", "hero", "warp", str(room)))
 
+    def test_add_refuses_what_the_file_cannot_hold(self):
+        self.assertIn("inventory records", self.refused(
+            "edit", "hero", "add", "health potion", "x70000", "--separate", "--force"))
+        self.assertIn("at most", self.refused(
+            "edit", "hero", "add", "health potion", "x4294967296", "--force"))
+
+    def test_scale_must_be_finite(self):
+        for bad in ("nan", "inf", "0", "-1"):
+            with self.subTest(bad=bad):
+                self.refused("edit", "hero", "set", "scale=" + bad)
+
     def test_unknown_name_suggests_and_writes_nothing(self):
         self.assertIn("Health Potion", self.refused("edit", "hero", "add", "helth potion"))
 

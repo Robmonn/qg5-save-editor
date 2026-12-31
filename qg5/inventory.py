@@ -24,6 +24,9 @@ SANE_COUNT = 999
 #: *produce* a count above this.  What it does with a file that already holds one is untested.
 ENGINE_MAX = 0xffff
 
+#: What the file itself can hold: the record count is a u16 and each amount a u32.
+MAX_RECORDS, MAX_AMOUNT = 0xffff, 0xffffffff
+
 AUTO, STACKED, SEPARATE = "auto", "stacked", "separate"
 
 
@@ -41,6 +44,11 @@ def plan(sprite_id, count, mode=AUTO):
 def add(save, sprite_id, count=1, place=0, mode=AUTO):
     """Add `count` of an item to a container.  -> (n_records, amount_each, why)."""
     n, each, why = plan(sprite_id, count, mode)
+    if len(save.items) + n > MAX_RECORDS:
+        raise ValueError("a save holds at most %d inventory records; this one has %d, so %d more "
+                         "will not fit" % (MAX_RECORDS, len(save.items), n))
+    if count_of(save, sprite_id, place) + count > MAX_AMOUNT:
+        raise ValueError("a container holds at most %d of one item" % MAX_AMOUNT)
     if n == 1:
         save.add_item(sprite_id, each, place, merge=True)
     else:

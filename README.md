@@ -297,6 +297,7 @@ without writing it, same as any other `--dry-run`.
 | `qg5/names.py` | the baked id↔name tables, loaded with `pkgutil` so they work inside the zipapp |
 | `qg5/resolve.py` | name → id, with suggestions on a miss and candidates on an ambiguity |
 | `qg5/inventory.py` | add/remove, and the stacking policy |
+| `qg5/rules.py` | what an edit is refused for or warned about, as plain sentences any front end can show |
 | `qg5/report.py` | `show`, and `show --json` |
 | `qg5/cli.py` | the commands and the hand-written short help |
 | `qg5/data/*.json` | **checked in**: names, and every room's arrival points |

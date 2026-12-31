@@ -204,7 +204,8 @@ def obfuscate(buf):
 class Save:
     def __init__(self, path):
         self.path = path
-        self.data = d = open(path, "rb").read()
+        with open(path, "rb") as f:
+            self.data = d = f.read()
         if d[:10] != MAGIC:
             raise ValueError(f"{path}: not a QG5 save")
         self.sections = []

@@ -25,13 +25,13 @@ the `edit` sub-parser, so `qg5save edit SAVE add ...` parses as edit -> save -> 
 -- all levels share one `argparse.Namespace`, so `cmd_add` etc. read `a.save`/`a.saves` exactly as
 before and never need to know they are nested.
 """
-import os, sys, re, shutil, argparse, struct, pkgutil
+import math, os, sys, re, shutil, argparse, struct, pkgutil, textwrap
 
-from . import names, inventory as inv, report, resolve
+from . import names, inventory as inv, report, resolve, rules
 from .format import (Save, STAT_NAMES, EQUIP_SLOTS, ENGINE_GOLD, ENGINE_DAY, ENGINE_CLOCK,
-                     SPELL_MAX, STAT_CEILING_SPECIAL, stat_ceiling, SCALE_NORMAL,
-                     CLASS_TABLE, class_name)
+                     SCALE_NORMAL, CLASS_TABLE, class_name)
 from .resolve import ResolveError
+from .rules import UNENTERABLE   # noqa: F401  (re-exported)
 
 #: The character models the game's own move-set data supports playably, baked from the clip count
 #: (`names.PLAYABLE`: a full 100-clip bank, which only 10 Hero, 20 Elsa and 25 Magnum have). Elsa's
@@ -190,6 +190,21 @@ def commit(s, path, a, lines, verify=None):
 
 # --- helpers -----------------------------------------------------------------------------------
 
+def note(text, indent="    "):
+    """-> the output lines for a sentence from `rules`, wrapped; none for an empty one."""
+    if not text:
+        return []
+    return textwrap.wrap("note: " + text, 100, initial_indent=indent, subsequent_indent=indent,
+                         break_long_words=False, break_on_hyphens=False)
+
+
+def refuse(text, hint=""):
+    """Raise a refusal from `rules`, wrapped; nothing happens when there is none."""
+    if text:
+        raise ResolveError("\n  ".join(textwrap.wrap(text + hint, 96, break_long_words=False,
+                                                     break_on_hyphens=False)))
+
+
 def item_id(text):
     return resolve.lookup(text, names.ITEMS, "item", "qg5save find %s" % str(text).split()[0])
 
@@ -209,15 +224,9 @@ def parse_count(words, explicit):
 
 
 def check_count(n, force):
-    if n > inv.SANE_COUNT and not force:
-        raise ResolveError(
-            "%d is a lot - the engine itself never writes a row above %d (its merge clamps\n"
-            "  there), and what it does with a bigger one on load is untested.\n"
-            "  Use --force if you meant it." % (n, inv.ENGINE_MAX))
-    if n > inv.ENGINE_MAX:
-        print("warning: %d is above the engine's own ceiling of %d - Inventory::add clamps a merged\n"
-              "  row there, so this count may not survive a load."
-              % (n, inv.ENGINE_MAX), file=sys.stderr)
+    refuse(rules.count_refusal(n, force), " Use --force if you meant it.")
+    for line in note(rules.count_note(n), "  "):
+        print(line, file=sys.stderr)
 
 
 # --- commands ----------------------------------------------------------------------------------
@@ -375,8 +384,8 @@ def parse_scale(text):
         raise ResolveError("scale wants a number, optionally with %% or x, not %r" % text)
     if pct:
         n /= 100.0
-    if n <= 0:
-        raise ResolveError("scale must be positive: %r" % text)
+    if not math.isfinite(n) or n <= 0:
+        raise ResolveError("scale must be positive and finite: %r" % text)
     return n
 
 
@@ -436,17 +445,7 @@ def apply_set(s, assignments):
             n = int(value)
             s.set_stat(key, n)
             lines.append("  %s = %d" % (key, n))
-            # The engine accepts a higher number on load and then re-derives it downward during
-            # play, so a silent write here looks fine until the first fight.  Say it up front.
-            ceiling = stat_ceiling(s.char_class(), key)
-            if n > ceiling:
-                why = ("%s is a %s's specialisation" % (key, s.char_class())
-                       if ceiling == STAT_CEILING_SPECIAL else "500 is the general ceiling")
-                lines.append("    note: practice tops %s out at %d for a %s (%s)."
-                             % (key, ceiling, s.char_class(), why))
-                lines.append("    A stat above its ceiling has been seen to snap back to it on "
-                             "the first attack;")
-                lines.append("    written as asked, but do not expect %d to survive a fight." % n)
+            lines += note(rules.stat_note(s.char_class(), key, n))
             checks.append("stat")
         elif kind == "spell":
             if not value:
@@ -454,9 +453,7 @@ def apply_set(s, assignments):
             n = int(value)
             s.set_spell(key, n)
             lines.append("  %s = %d   (and its inventory record kept in step)" % (key, n))
-            if n > SPELL_MAX:
-                lines.append("    note: casting trains a spell no higher than %d, so expect a level "
-                             "above it to drop back in play" % SPELL_MAX)
+            lines += note(rules.spell_note(key, n))
         elif kind == "bank":
             s.set_gold(int(value)); lines.append("  bank = %s" % value)
         elif kind == "purse":
@@ -469,15 +466,7 @@ def apply_set(s, assignments):
             nm = s.hero[16:32].split(b"\0")[0].decode("latin1", "replace")
             s.set_character(nm, mid)
             lines.append("  model = %d (%s)" % (mid, names.CHARS.get(mid, "?")))
-            if mid == 25:
-                lines.append("    note: Magnum's animation table was never finished to match the "
-                             "Hero's -- he plays the")
-                lines.append("    wrong animation for almost everything past the basics "
-                             "(FACTS.md, \"Elsa and Magnum...\")")
-            elif mid not in PLAYABLE:
-                who = list(PLAYABLE.values())
-                lines.append("    note: %s has no player-control animation set at all -- only "
-                             "%s and %s do" % (names.CHARS.get(mid, "?"), ", ".join(who[:-1]), who[-1]))
+            lines += note(rules.model_note(mid))
         elif kind == "scale":
             mult = parse_scale(value)
             s.set_scale(mult * SCALE_NORMAL)
@@ -486,17 +475,7 @@ def apply_set(s, assignments):
             bits = parse_class(value)
             s.set_class(bits)
             lines.append("  class = %s (nibble %d)" % (class_name(bits), bits))
-            if bits not in (1, 2, 4, 8):
-                lines.append("    note: %s isn't one of the four single-bit classes -- the "
-                             "engine's own class dispatch"
-                             % ("Classless" if bits == 0 else "that combination"))
-                lines.append("    only cleanly recognises Fighter/Wizard/Thief/Paladin "
-                             "alone")
-            lines.append("    note: this does not raise stats or spells to the class's starting "
-                         "minimums -- set them")
-            lines.append("    directly if you want that. Whether the game treats items you already "
-                         "hold differently")
-            lines.append("    for the new class is untested.")
+            lines += note(rules.class_shape_note(bits)) + note(rules.CLASS_NOTE)
         elif kind == "score":
             if not value:
                 raise ResolveError("score needs a value, e.g. score=1000")
@@ -532,12 +511,7 @@ def apply_set(s, assignments):
             lines.append("    every other flag in it is turned on, and nothing else is turned "
                          "off - so a save keeps")
             lines.append("    side content this preset does not mention.")
-            lines.append("    note: the presets are *maximal* - everything available up to that "
-                         "point done, optional")
-            lines.append("    puzzle flags included - so this is further along than a player "
-                         "reaching that Rite normally is.")
-            lines.append("    It does not move the hero: `warp` separately if the room you are "
-                         "in belongs to an earlier Rite.")
+            lines += note(rules.RITE_NOTE)
         elif kind == "day":
             struct.pack_into("<I", s.engine, ENGINE_DAY, int(value))
             lines.append("  day = %s" % value)
@@ -586,88 +560,25 @@ def cmd_equip(a):
     sid = 0 if " ".join(a.item).lower() in ("none", "clear", "-", "0") else item_id(" ".join(a.item))
     s.equipped[k] = sid
     lines = ["%s  ->  %s = %s" % (os.path.basename(path), EQUIP_SLOTS[k], names.item(sid))]
-    if sid and not any(b == sid for b in s.belt):
-        lines.append("  note: it is not on the belt, and an item that is only equipped may not be"
-                     " selectable in play")
+    lines += note(rules.equip_note(s, sid), "  ")
     return commit(s, path, a, lines,
                   lambda chk: None if chk.equipped[k] == sid else "equipment slot did not take")
 
 
-# Rooms `warp` refuses because a save that arrives without the room's own saved state crashes the
-# game on load, so there is no "leave and come back in" to suggest.  Value: (why, how to get there).
-#
-# A save ends with a block the room itself wrote (the trailer).  `warp` leaves the previous room's
-# in place, and in most rooms that loads - including 791, whose own block names 40 objects
-# (checked in game).  In these it does not:
-#
-#   200        the block names the Guard its DLL spawns.  A save naming an object it does not contain
-#              crashes, and an all-zero block crashes too.
-#   760-762    the block is a 16-slot list of the monsters on the beach - the same fault.
-#   795        the block holds monster-group counts; leftovers send the setup past its memory.
-#
-# The editor used to rebuild the block for 200 and 760-762 from saves the game had written there.
-# That was removed on purpose: it froze one captured population into every save, and walking
-# in gives the real one.  The inland combat maps 700-703 need nothing and always loaded.
-_TRAVEL = ("warp to \"Dryad Woods\" instead, leave to the travel map from there, and walk the coast\n"
-           "  until an encounter puts you on the beach")
-_ROSTER = "its saved state lists the monsters on the beach, which warp cannot write"
-UNENTERABLE = {
-    200: ("its saved state names the guards on duty, which warp cannot write",
-          "warp to \"Nob Hill\" instead and walk into Town Square from there"),
-    760: (_ROSTER, _TRAVEL),
-    761: (_ROSTER, _TRAVEL),
-    762: (_ROSTER, _TRAVEL),
-    795: ("its saved state counts its monster groups, which warp cannot write",
-          "warp to \"Dryad Woods\" instead, leave to the travel map from there, and dive in from a\n"
-          "  beach encounter"),
-}
-
-
 def cmd_warp(a):
     s, path = open_save(a)
-    # The exe's room table has 132 entries and its *name* table only 116, so a real room can have
-    # no name -- 765-767, the shoreline rooms that borrow another's geometry, are the case that
-    # matters.  Engine saves name 766 and 767 with their own monster rosters, so the
-    # resolver's generic "no room has id 766" would be flatly untrue.  Say what is actually wrong.
-    if str(a.room).strip().isdigit():
-        rid = int(str(a.room).strip())
-        if rid not in names.ROOMS and names.slot(rid) is not None:
-            raise ResolveError(
-                "room %d exists -- the engine's room table has a slot for it -- but it is unnamed\n"
-                "  and ships no files of its own, so it borrows another room's geometry and has no\n"
-                "  arrival point to place the hero on.  Savegames DO name these: 766 and 767 have\n"
-                "  been captured from real shore encounters.  They just cannot be warped into."
-                % rid)
-    room = resolve.lookup(a.room, names.ROOMS, "room", "qg5save find --rooms silmaria")
-    # The name table and the room table disagree in both directions, so being named is not proof a
-    # room exists.  707 "Combat Inland North" and 900 "Map" are in the exe's name table but have no
-    # slot in its u16[133] room table, which is the authority -- the engine linear-scans that and
-    # throws QG::BadRoomNumber on a miss.  A save naming one would not merely be odd, it
-    # would be unloadable, so this outranks the missing-RGD message below.
-    if names.slot(room) is None:
-        raise ResolveError(
-            "room %d (%s) is named in the exe's name table but has no slot in its room table,\n"
-            "  which is the authority on which rooms exist.  The engine linear-scans that table\n"
-            "  and throws QG::BadRoomNumber when it misses, so a save naming this room could not\n"
-            "  be loaded at all.  It is a name for a room that was never finished."
-            % (room, names.room(room)))
-    if names.placement(room) is None:
-        raise ResolveError("room %d (%s) ships no RGD, so it has no arrival point and the hero\n"
-                           "  cannot be safely placed there" % (room, names.room(room)))
-    # A save already in the room carries that room's own state, so repositioning in it is safe.
-    if room in UNENTERABLE and s.room != room:
-        why, instead = UNENTERABLE[room]
-        raise ResolveError("room %d (%s) cannot be warped into: %s,\n"
-                           "  and the game crashes on load without it.  To get there,\n  %s."
-                           % (room, names.room(room), why, instead))
+    text = str(a.room).strip()
+    # An id the engine knows but does not name gets its own explanation, not the resolver's miss.
+    if text.isdigit() and int(text) not in names.ROOMS and names.slot(int(text)) is not None:
+        room = int(text)
+    else:
+        room = resolve.lookup(a.room, names.ROOMS, "room", "qg5save find --rooms silmaria")
+    refuse(rules.warp_refusal(room, s.room))
     v, ang, reg = s.warp(room)
     lines = ["%s  ->  %s (room %d)" % (os.path.basename(path), names.room(room), room),
              "  at (%.2f, %.2f, %.2f) facing %.3f rad, region %d" % (v[0], v[1], v[2], ang, reg),
-             "  entry point 0, where the game itself lands you (as the cheat picker does)",
-             "  note: warp writes no saved state for this room, so props, doors and characters can be",
-             "  wrong on the first load, and talking or interacting can crash.  Leave the",
-             "  room and walk back in before doing anything there.  For a playtest, warp to a",
-             "  neighbouring room and walk in."]
+             "  entry point 0, where the game itself lands you (as the cheat picker does)"]
+    lines += note(rules.WARP_NOTE, "  ")
     return commit(s, path, a, lines,
                   lambda chk: None if chk.room == room else "room id did not take")
 
